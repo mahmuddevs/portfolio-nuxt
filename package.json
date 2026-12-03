@@ -1,0 +1,39 @@
+{
+  "name": "portfolio-nuxt",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "db:seed": "bun run server/seed/index.ts"
+  },
+  "dependencies": {
+    "@phosphor-icons/vue": "^2.2.1",
+    "@pinia/nuxt": "^1.0.3",
+    "@tailwindcss/vite": "^4.3.5",
+    "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
+    "fslightbox-vue": "^3.1.1",
+    "jose": "^6.2.19",
+    "mongoose": "^9.13.2",
+    "ms": "^2.1.3",
+    "nuxt": "^4.7.1",
+    "pinia": "^4.1.0",
+    "swiper": "^14.5.0",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.3",
+    "vue-typewriter-effect": "^1.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^3.0.0",
+    "@types/ms": "^2.1.0",
+    "@types/node": "^26.6.11",
+    "typescript": "~6.0.0",
+    "vue-tsc": "^3.3.14"
+  }
+}
