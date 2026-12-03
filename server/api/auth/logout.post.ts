@@ -1,38 +1,29 @@
-import { decodeJwt } from 'jose'
-import { RefreshToken } from '../../models/refresh-token'
-import { clearAuthCookies } from '../../utils/auth'
-import { compareHash } from '../../utils/hash'
+import { revokeSessionByTokens } from '../../services/auth/auth-service'
+import { getClientIp, getUserAgent } from '../../utils/client-ip'
+import { clearSessionCookies, getAuthCookieNames } from '../../utils/cookie-util'
 
 export default defineEventHandler(async (event) => {
-  const refreshToken = getCookie(event, 'refreshToken')
-
-  if (!refreshToken) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'No active session found.',
-      data: { message: 'No active session found.' },
-    })
-  }
-
-  await connectDB()
+  const { accessCookieName, refreshCookieName } = getAuthCookieNames()
+  const accessToken = getCookie(event, accessCookieName)
+  const refreshToken = getCookie(event, refreshCookieName)
 
   try {
-    const payload = decodeJwt(refreshToken)
-    const userId = payload.id as string | undefined
-    if (userId) {
-      const sessions = await RefreshToken.find({ userId })
-      for (const session of sessions) {
-        if (await compareHash(refreshToken, session.refreshToken)) {
-          await RefreshToken.deleteOne({ _id: session._id })
-          break
-        }
-      }
+    if (accessToken || refreshToken) {
+      await connectDB()
+      await revokeSessionByTokens(
+        { accessToken, refreshToken },
+        {
+          ip: getClientIp(event),
+          userAgent: getUserAgent(event),
+        },
+      )
     }
-  } catch {
-    // Ignore decode errors during logout
+  } catch (err) {
+    // Still clear cookies even if DB revocation fails
+    console.error('[auth:logout] Revocation failed:', err)
+  } finally {
+    clearSessionCookies(event)
   }
-
-  clearAuthCookies(event)
 
   return {
     status: 'success',

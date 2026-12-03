@@ -147,7 +147,7 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-6xl mx-auto pb-12">
+  <div class="space-y-6">
     <!-- Header Controls -->
     <div>
       <h4>Add New Project</h4>

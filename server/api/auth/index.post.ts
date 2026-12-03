@@ -1,73 +1,110 @@
-import { RefreshToken } from '../../models/refresh-token'
-import { User } from '../../models/user'
-import { clearAuthCookies, formatUser } from '../../utils/auth'
-import { getServerEnv } from '../../utils/env'
-import { compareHash } from '../../utils/hash'
-import { verifyToken } from '../../utils/jwt'
+import { getSessionUser, refreshSession } from '../../services/auth/auth-service'
+import { getClientIp, getUserAgent } from '../../utils/client-ip'
+import {
+  clearSessionCookies,
+  getAuthCookieNames,
+  setSessionCookies,
+} from '../../utils/cookie-util'
+import { formatSafeUser } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
-  const accessToken = getCookie(event, 'accessToken')
-  const refreshToken = getCookie(event, 'refreshToken')
+  const { accessCookieName, refreshCookieName } = getAuthCookieNames()
+  const accessToken =
+    (event.context._refreshedAccessToken as string | undefined) ||
+    getCookie(event, accessCookieName)
+  const refreshToken = getCookie(event, refreshCookieName)
 
-  if (!accessToken) {
+  if (!accessToken && !refreshToken) {
     return {
       status: 'success',
-      message: 'Authentication token missing',
+      message: 'No active session',
       data: {
         user: null,
+        sessionId: null,
         isGuest: true,
       },
     }
   }
 
-  await connectDB()
-  const env = getServerEnv()
-
   try {
-    const payload = await verifyToken(accessToken, env.accessTokenSecret)
+    await connectDB()
+  } catch {
+    // Fail closed without clearing cookies on DB outage
+    return {
+      status: 'success',
+      message: 'Session check unavailable',
+      data: {
+        user: null,
+        sessionId: null,
+        isGuest: true,
+      },
+    }
+  }
 
-    const sessions = await RefreshToken.find({ userId: payload.id })
-    let activeSession = null
-    if (refreshToken) {
-      for (const session of sessions) {
-        if (await compareHash(refreshToken, session.refreshToken)) {
-          activeSession = session
-          break
-        }
+  if (accessToken) {
+    const active = await getSessionUser(accessToken)
+    if (active) {
+      return {
+        status: 'success',
+        message: 'Authentication verified',
+        data: {
+          user: formatSafeUser(active.user),
+          sessionId: active.sessionId,
+          isGuest: false,
+        },
+      }
+    }
+  }
+
+  if (refreshToken) {
+    const refreshed = await refreshSession(refreshToken, {
+      ip: getClientIp(event),
+      userAgent: getUserAgent(event),
+    })
+
+    if (refreshed.status === 'rotated' || refreshed.status === 'grace') {
+      setSessionCookies(event, {
+        accessToken: refreshed.accessToken,
+        refreshToken: refreshed.status === 'rotated' ? refreshed.refreshToken : undefined,
+        refreshMaxAgeSec:
+          refreshed.status === 'rotated' ? refreshed.refreshMaxAgeSec : undefined,
+      })
+
+      return {
+        status: 'success',
+        message: 'Authentication verified',
+        data: {
+          user: formatSafeUser(refreshed.user),
+          sessionId: refreshed.sessionId,
+          isGuest: false,
+        },
       }
     }
 
-    if (!activeSession) {
-      clearAuthCookies(event)
-      throw createError({
-        statusCode: 401,
-        statusMessage: 'Invalid or expired session. Please login again.',
-        data: { message: 'Invalid or expired session. Please login again.' },
-      })
-    }
-
-    const user = await User.findOne({ email: payload.email })
-    if (!user) {
-      throw createError({
-        statusCode: 401,
-        statusMessage: 'User not found or unauthorized',
-        data: { message: 'User not found or unauthorized' },
-      })
+    if (refreshed.status === 'rejected') {
+      clearSessionCookies(event)
     }
 
     return {
       status: 'success',
-      message: 'Authentication verified',
+      message: 'Session inactive',
       data: {
-        user: formatUser(user),
+        user: null,
+        sessionId: null,
+        isGuest: true,
       },
     }
-  } catch (err: any) {
-    if (err?.statusCode) throw err
-    throw createError({
-      statusCode: 401,
-      statusMessage: err?.message || 'Invalid token',
-      data: { message: err?.message || 'Invalid token' },
-    })
+  }
+
+  // Dead access token with no refresh token
+  clearSessionCookies(event)
+  return {
+    status: 'success',
+    message: 'Session invalid',
+    data: {
+      user: null,
+      sessionId: null,
+      isGuest: true,
+    },
   }
 })

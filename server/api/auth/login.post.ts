@@ -1,81 +1,90 @@
-import { RefreshToken } from '../../models/refresh-token'
-import { User } from '../../models/user'
-import { LoginSchema } from '../../schemas/user.schema'
-import { formatUser, setAuthCookies } from '../../utils/auth'
-import { getServerEnv } from '../../utils/env'
-import { compareHash } from '../../utils/hash'
-import { generateToken } from '../../utils/jwt'
+import { signInSchema } from '../../schemas/auth.schema'
+import { recordAuthEvent } from '../../services/auth/audit'
+import { signIn, startSession } from '../../services/auth/auth-service'
+import { getClientIp, getUserAgent } from '../../utils/client-ip'
+import { setSessionCookies } from '../../utils/cookie-util'
+import {
+  checkLoginRateLimit,
+  clearLoginFailures,
+  recordLoginFailure,
+} from '../../utils/rate-limit'
+import { formatSafeUser } from '../../utils/session'
+import { validateBody } from '../../utils/validation'
+import { safeRedirect } from '../../../shared/utils/redirect'
 
 export default defineEventHandler(async (event) => {
+  const { email, password, redirect } = await validateBody(event, signInSchema)
+  const ip = getClientIp(event)
+  const userAgent = getUserAgent(event)
+
+  // Rate-limit check before any DB or bcrypt work
+  const rate = checkLoginRateLimit(email, ip)
+  if (!rate.allowed) {
+    await connectDB().catch(() => null)
+    await recordAuthEvent({
+      type: 'signin_blocked',
+      email,
+      ip,
+      userAgent,
+      detail: `${rate.reason}:retry_${rate.retryAfterSec}s`,
+    })
+    setResponseHeader(event, 'Retry-After', rate.retryAfterSec)
+    throw createError({
+      statusCode: 429,
+      statusMessage: 'Too many sign-in attempts. Please try again later.',
+      data: { message: 'Too many sign-in attempts. Please try again later.' },
+    })
+  }
+
   await connectDB()
-  const rawBody = await readBody(event)
-  const parsed = LoginSchema.safeParse(rawBody)
 
-  if (!parsed.success) {
-    const message = parsed.error.issues[0]?.message || 'Validation failed'
-    throw createError({
-      statusCode: 400,
-      statusMessage: message,
-      data: { message },
+  const result = await signIn(email, password)
+  if (!result.ok) {
+    if (result.reason === 'invalid') {
+      recordLoginFailure(email, ip)
+    }
+
+    await recordAuthEvent({
+      type: 'signin_failed',
+      userId: result.userId ?? null,
+      email,
+      ip,
+      userAgent,
+      detail: result.reason,
     })
-  }
 
-  const { email, password } = parsed.data
-  const env = getServerEnv()
-
-  const user = await User.findOne({ email })
-  if (!user) {
-    throw createError({
-      statusCode: 404,
-      statusMessage: 'No user exists with this email',
-      data: { message: 'No user exists with this email' },
-    })
-  }
-
-  if (!user.password) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'This account uses social login or does not have a password set.',
-      data: { message: 'This account uses social login or does not have a password set.' },
-    })
-  }
-
-  const isPasswordValid = await compareHash(password, user.password)
-  if (!isPasswordValid) {
     throw createError({
       statusCode: 401,
-      statusMessage: 'Invalid password',
-      data: { message: 'Invalid password' },
+      statusMessage: 'Incorrect email or password.',
+      data: { message: 'Incorrect email or password.' },
     })
   }
 
-  const accessToken = await generateToken(
-    { id: user._id.toString(), email: user.email },
-    env.accessTokenSecret,
-    env.accessTokenExpiration,
-  )
+  clearLoginFailures(email, ip)
 
-  const refreshToken = await generateToken(
-    { id: user._id.toString(), email: user.email },
-    env.refreshTokenSecret,
-    env.refreshTokenExpiration,
-  )
-
-  await RefreshToken.create({
-    userId: user._id,
-    refreshToken,
+  const session = await startSession(result.user, { ip, userAgent })
+  setSessionCookies(event, {
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    refreshMaxAgeSec: session.refreshMaxAgeSec,
   })
 
-  setAuthCookies(event, [
-    { name: 'accessToken', value: accessToken, expiration: env.cookieExpirationTime },
-    { name: 'refreshToken', value: refreshToken, expiration: env.cookieExpirationTime },
-  ])
+  await recordAuthEvent({
+    type: 'signin_success',
+    userId: result.user._id,
+    email: result.user.email,
+    ip,
+    userAgent,
+    detail: `session:${session.sessionId}`,
+  })
 
   return {
     status: 'success',
-    message: 'User logged in successfully',
+    message: 'Signed in successfully',
     data: {
-      user: formatUser(user),
+      user: formatSafeUser(result.user),
+      sessionId: session.sessionId,
+      redirectTo: safeRedirect(redirect),
     },
   }
 })

@@ -1,5 +1,7 @@
 import mongoose, { Schema, model, type Model } from 'mongoose'
-import { hashData } from '../utils/hash'
+import { hashPassword } from '../utils/hash'
+
+export type UserStatus = 'active' | 'banned'
 
 export interface IUser {
   firstName: string
@@ -7,6 +9,9 @@ export interface IUser {
   email: string
   password?: string
   role: 'admin' | 'user'
+  status: UserStatus
+  tokenVersion: number
+  lastLoginAt?: Date | null
 }
 
 const UserSchema = new Schema<IUser>(
@@ -38,6 +43,21 @@ const UserSchema = new Schema<IUser>(
       default: 'user',
       required: true,
     },
+    status: {
+      type: String,
+      enum: ['active', 'banned'],
+      default: 'active',
+      required: true,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      required: true,
+    },
+    lastLoginAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -48,7 +68,7 @@ UserSchema.pre('save', async function () {
   if (!this.password || !this.isModified('password')) {
     return
   }
-  this.password = await hashData(this.password)
+  this.password = await hashPassword(this.password)
 })
 
 export const User = (mongoose.models.User as Model<IUser>) || model<IUser>('User', UserSchema)

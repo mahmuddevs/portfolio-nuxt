@@ -4,6 +4,9 @@ import {
   PhPlusCircle,
   PhPackage,
   PhHouse,
+  PhUserCircle,
+  PhShieldCheck,
+  PhEnvelopeSimple,
 } from '@phosphor-icons/vue'
 import type { Component } from 'vue'
 
@@ -51,6 +54,26 @@ export const DASHBOARD_NAV_SECTIONS: NavSection[] = [
             icon: PhPlusCircle,
           },
         ],
+      },
+      {
+        name: 'Contacts',
+        href: '/dashboard/contacts',
+        icon: PhEnvelopeSimple,
+      },
+    ],
+  },
+  {
+    title: 'ACCOUNT',
+    items: [
+      {
+        name: 'Profile',
+        href: '/dashboard/profile',
+        icon: PhUserCircle,
+      },
+      {
+        name: 'Security',
+        href: '/dashboard/security',
+        icon: PhShieldCheck,
       },
     ],
   },

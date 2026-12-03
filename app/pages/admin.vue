@@ -1,30 +1,50 @@
 <script lang="ts" setup>
 import { PhLockKey, PhEnvelopeSimple, PhSignIn, PhArrowLeft, PhEye, PhEyeSlash } from '@phosphor-icons/vue'
+import { toast } from 'vue-sonner'
+import { safeRedirect } from '../../shared/utils/redirect'
 
 definePageMeta({
   layout: 'auth',
   middleware: ['guest-only'],
 })
 
+const route = useRoute()
 const showPassword = ref(false)
 const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
+const fieldErrors = ref<Record<string, string>>({})
 const isSubmitting = ref(false)
 
 const authStore = useAuthStore()
 
+const clearFieldError = (field: string) => {
+  if (fieldErrors.value[field]) {
+    const next = { ...fieldErrors.value }
+    delete next[field]
+    fieldErrors.value = next
+  }
+  errorMessage.value = ''
+}
+
 const handleLogin = async () => {
   errorMessage.value = ''
+  fieldErrors.value = {}
   isSubmitting.value = true
 
-  const result = await authStore.login(email.value, password.value)
+  const redirectParam = typeof route.query.redirect === 'string' ? route.query.redirect : undefined
+  const result = await authStore.login(email.value, password.value, redirectParam)
   isSubmitting.value = false
 
   if (result.success) {
-    await navigateTo('/dashboard')
+    toast.success('Signed in successfully.')
+    await navigateTo(result.redirectTo || safeRedirect(redirectParam))
   } else {
-    errorMessage.value = result.error || 'Invalid email or password'
+    if (result.errors) {
+      fieldErrors.value = result.errors
+    }
+    errorMessage.value = result.error || 'Incorrect email or password.'
+    toast.error(errorMessage.value)
   }
 }
 </script>
@@ -53,7 +73,7 @@ const handleLogin = async () => {
         </p>
       </div>
 
-      <form class="space-y-6" @submit.prevent="handleLogin">
+      <form class="space-y-6" novalidate @submit.prevent="handleLogin">
         <!-- Error Alert -->
         <div
           v-if="errorMessage"
@@ -74,9 +94,11 @@ const handleLogin = async () => {
             v-model="email"
             type="email"
             placeholder="admin@example.com"
-            required
-            class="w-full px-4 py-3 bg-secondary/30 dark:bg-secondary/20 border border-border/20 rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden transition-all duration-300 font-sans text-sm text-foreground placeholder-foreground/30"
+            class="w-full px-4 py-3 bg-secondary/30 dark:bg-secondary/20 border rounded-md focus:ring-1 focus:outline-hidden transition-all duration-300 font-sans text-sm text-foreground placeholder-foreground/30"
+            :class="[fieldErrors.email ? 'border-red-500 focus:border-red-500 focus:ring-red-500/30' : 'border-border/20 focus:border-primary focus:ring-primary']"
+            @input="clearFieldError('email')"
           />
+          <p v-if="fieldErrors.email" class="text-xs text-red-400 font-sans">{{ fieldErrors.email }}</p>
         </div>
 
         <!-- Password Input -->
@@ -91,8 +113,10 @@ const handleLogin = async () => {
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
               placeholder="••••••••"
-              required
-              class="w-full pl-4 pr-12 py-3 bg-secondary/30 dark:bg-secondary/20 border border-border/20 rounded-md focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden transition-all duration-300 font-sans text-sm text-foreground placeholder-foreground/30"
+              maxlength="128"
+              class="w-full pl-4 pr-12 py-3 bg-secondary/30 dark:bg-secondary/20 border rounded-md focus:ring-1 focus:outline-hidden transition-all duration-300 font-sans text-sm text-foreground placeholder-foreground/30"
+              :class="[fieldErrors.password ? 'border-red-500 focus:border-red-500 focus:ring-red-500/30' : 'border-border/20 focus:border-primary focus:ring-primary']"
+              @input="clearFieldError('password')"
             />
             <button
               type="button"
@@ -104,6 +128,7 @@ const handleLogin = async () => {
               <PhEye v-else :size="20" />
             </button>
           </div>
+          <p v-if="fieldErrors.password" class="text-xs text-red-400 font-sans">{{ fieldErrors.password }}</p>
         </div>
 
         <!-- Submit Button -->

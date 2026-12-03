@@ -20,6 +20,9 @@ const currentTitle = computed(() => {
   if (pathname.startsWith('/dashboard/projects/add')) return 'Add Project'
   if (pathname.startsWith('/dashboard/projects/edit')) return 'Edit Project'
   if (pathname.startsWith('/dashboard/projects')) return 'All Projects'
+  if (pathname.startsWith('/dashboard/contacts')) return 'Contacts'
+  if (pathname.startsWith('/dashboard/profile')) return 'Profile'
+  if (pathname.startsWith('/dashboard/security')) return 'Security'
   return 'Dashboard'
 })
 </script>

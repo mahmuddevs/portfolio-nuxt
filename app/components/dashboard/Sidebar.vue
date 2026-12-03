@@ -108,8 +108,8 @@ const handleParentClick = (
       >
         <img src="/favicon.svg" alt="Dashboard" class="h-8 w-auto" />
       </NuxtLink>
-      <div v-else class="flex items-center gap-3 w-full">
-        <CommonLogo />
+      <div v-else class="flex items-center gap-3 w-full min-w-0">
+        <CommonLogo variant="horizontal" />
       </div>
 
       <!-- Mobile close button -->

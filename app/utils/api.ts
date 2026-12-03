@@ -1,3 +1,5 @@
+import { safeRedirect } from '../../shared/utils/redirect'
+
 export type FetchOptions<TBody = unknown> = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: TBody
@@ -9,6 +11,7 @@ export type FetchOptions<TBody = unknown> = {
 export type ApiError = {
   message: string
   status?: number
+  errors?: Record<string, string>
 }
 
 let refreshPromise: Promise<void> | null = null
@@ -26,6 +29,7 @@ export const setSessionExpiredCallback = (callback: () => void) => {
 const isAuthEndpoint = (endpoint: string): boolean => {
   return (
     endpoint.includes('/auth/login') ||
+    endpoint.includes('/auth/logout') ||
     endpoint.includes('/auth/refresh-access-token')
   )
 }
@@ -52,19 +56,20 @@ const handleUnauthorizedRedirect = () => {
   if (import.meta.client) {
     const route = useRoute()
     if (!route.path.startsWith('/admin')) {
-      navigateTo('/admin')
+      const target = safeRedirect(route.fullPath, '')
+      navigateTo(target ? `/admin?redirect=${encodeURIComponent(target)}` : '/admin')
     }
   }
 }
 
-const executeTokenRefresh = async (baseUrl: string, serverHeaders?: Record<string, string>): Promise<void> => {
+const executeTokenRefresh = async (baseUrl: string): Promise<void> => {
   if (!refreshPromise) {
+    const fetcher = (import.meta.server ? useRequestFetch() : $fetch) as typeof $fetch
     refreshPromise = (async () => {
       try {
-        await $fetch(`${baseUrl}/auth/refresh-access-token`, {
+        await fetcher(`${baseUrl}/auth/refresh-access-token`, {
           method: 'POST',
           credentials: 'include',
-          headers: serverHeaders,
         })
       } finally {
         refreshPromise = null
@@ -81,8 +86,8 @@ export const apiFetch = async <TResponse = unknown, TBody = unknown>(
   const config = useRuntimeConfig()
   const baseUrl = (config.public.apiBase || '/api').replace(/\/+$/, '')
 
-  // Capture SSR cookie header synchronously before any await
-  const ssrCookieHeaders = import.meta.server ? useRequestHeaders(['cookie']) : undefined
+  // useRequestFetch forwards SSR cookies and Set-Cookie headers cleanly across Nitro
+  const fetcher = (import.meta.server ? useRequestFetch() : $fetch) as typeof $fetch
 
   const autoPrivate = shouldAutoSendCredentials(endpoint)
   const {
@@ -93,24 +98,26 @@ export const apiFetch = async <TResponse = unknown, TBody = unknown>(
     headers = {},
   } = options
 
-  const mergedHeaders: Record<string, string> = {
-    ...(ssrCookieHeaders?.cookie ? { cookie: ssrCookieHeaders.cookie } : {}),
-    ...headers,
-  }
-
   const requestOpts = {
     method,
     query: cleanQueryParams(query),
-    headers: mergedHeaders,
+    headers,
     credentials: (isPrivate ? 'include' : 'same-origin') as RequestCredentials,
     body: body as any,
   }
 
   try {
-    return await $fetch<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
+    return await fetcher<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
   } catch (err: any) {
     const status: number | undefined = err?.statusCode ?? err?.response?.status ?? err?.status
-    const message: string = err?.data?.message || err?.statusMessage || err?.message || 'Something went wrong'
+    const fieldErrors: Record<string, string> | undefined =
+      err?.data?.data?.errors ?? err?.data?.errors
+    const message: string =
+      err?.data?.data?.message ||
+      err?.data?.message ||
+      err?.statusMessage ||
+      err?.message ||
+      'Something went wrong'
 
     if (status === 403) {
       handleUnauthorizedRedirect()
@@ -119,8 +126,10 @@ export const apiFetch = async <TResponse = unknown, TBody = unknown>(
 
     if (status === 401) {
       if (isAuthEndpoint(endpoint)) {
-        handleUnauthorizedRedirect()
-        throw { message: message || 'Unauthorized access', status } as ApiError
+        if (!endpoint.includes('/auth/login')) {
+          handleUnauthorizedRedirect()
+        }
+        throw { message: message || 'Unauthorized access', status, errors: fieldErrors } as ApiError
       }
 
       if (isGuest) {
@@ -129,8 +138,8 @@ export const apiFetch = async <TResponse = unknown, TBody = unknown>(
       }
 
       try {
-        await executeTokenRefresh(baseUrl, ssrCookieHeaders)
-        return await $fetch<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
+        await executeTokenRefresh(baseUrl)
+        return await fetcher<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
       } catch {
         handleUnauthorizedRedirect()
         throw { message: 'Session expired. Please login again.', status: 401 } as ApiError
@@ -141,6 +150,6 @@ export const apiFetch = async <TResponse = unknown, TBody = unknown>(
       console.error('Fetch error:', err)
     }
 
-    throw { message, status } as ApiError
+    throw { message, status, errors: fieldErrors } as ApiError
   }
 }

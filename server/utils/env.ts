@@ -3,6 +3,20 @@ function getEnv(key: string, fallback = ''): string {
   return val ? val.trim() : fallback
 }
 
+function getPositiveIntEnv(key: string, fallback: number): number {
+  const raw = process.env[key]?.trim()
+  if (!raw) return fallback
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
+}
+
+function getNonNegativeIntEnv(key: string, fallback: number): number {
+  const raw = process.env[key]?.trim()
+  if (!raw) return fallback
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback
+}
+
 const PLACEHOLDER_VALUES = new Set([
   '',
   'your_username',
@@ -12,6 +26,16 @@ const PLACEHOLDER_VALUES = new Set([
   'your-cloudinary-api-key',
   'your-cloudinary-api-secret',
 ])
+
+export function getAuthSecret(): Uint8Array {
+  const secret = getEnv('AUTH_SECRET') || getEnv('ACCESS_TOKEN_SECRET')
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      'AUTH_SECRET (or ACCESS_TOKEN_SECRET) is missing or shorter than 32 characters.',
+    )
+  }
+  return new TextEncoder().encode(secret)
+}
 
 export function getServerEnv() {
   const nodeEnv = getEnv('NODE_ENV', 'development')
@@ -33,12 +57,21 @@ export function getServerEnv() {
   return {
     nodeEnv,
     dbUri,
-    accessTokenSecret: getEnv('ACCESS_TOKEN_SECRET', 'dev-access-secret-change-me'),
-    refreshTokenSecret: getEnv('REFRESH_TOKEN_SECRET', 'dev-refresh-secret-change-me'),
-    accessTokenExpiration: getEnv('ACCESS_TOKEN_EXPIRATION', '15m'),
-    refreshTokenExpiration: getEnv('REFRESH_TOKEN_EXPIRATION', '7d'),
-    cookieExpirationTime: getEnv('REFRESH_TOKEN_EXPIRATION', '7d'),
-    hashSaltRounds: Number(getEnv('HASH_SALT_ROUNDS', '10')) || 10,
+    authAccessTtlSec: getPositiveIntEnv('AUTH_ACCESS_TTL_SEC', 900),
+    authRefreshTtlSec: getPositiveIntEnv('AUTH_REFRESH_TTL_SEC', 604800),
+    authSessionAbsoluteTtlSec: getPositiveIntEnv('AUTH_SESSION_ABSOLUTE_TTL_SEC', 2592000),
+    authRefreshReuseGraceSec: getNonNegativeIntEnv('AUTH_REFRESH_REUSE_GRACE_SEC', 15),
+    authCookieName: getEnv('AUTH_COOKIE_NAME', 'portfolio-session'),
+    authRefreshCookieName: getEnv('AUTH_REFRESH_COOKIE_NAME', 'portfolio-refresh'),
+    authCookieSecure: getEnv('AUTH_COOKIE_SECURE'),
+    trustedProxyHops: getNonNegativeIntEnv('TRUSTED_PROXY_HOPS', 1),
+    loginAttemptMax: getPositiveIntEnv('LOGIN_ATTEMPT_MAX', 5),
+    loginAttemptWindowSec: getPositiveIntEnv('LOGIN_ATTEMPT_WINDOW_SEC', 900),
+    loginAccountMax: getPositiveIntEnv('LOGIN_ACCOUNT_MAX', 30),
+    loginAccountWindowSec: getPositiveIntEnv('LOGIN_ACCOUNT_WINDOW_SEC', 900),
+    loginIpMax: getPositiveIntEnv('LOGIN_IP_MAX', 30),
+    loginIpWindowSec: getPositiveIntEnv('LOGIN_IP_WINDOW_SEC', 60),
+    hashSaltRounds: getPositiveIntEnv('HASH_SALT_ROUNDS', 12),
     cloudinaryCloudName: getEnv('CLOUDINARY_CLOUD_NAME'),
     cloudinaryApiKey: getEnv('CLOUDINARY_API_KEY'),
     cloudinaryApiSecret: getEnv('CLOUDINARY_API_SECRET'),

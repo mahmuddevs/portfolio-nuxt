@@ -13,6 +13,7 @@ import {
   PhUser,
   PhWarning,
 } from "@phosphor-icons/vue";
+import { toast } from "vue-sonner";
 import { apiFetch } from "~/utils/api";
 import type { Project, ProjectsResponse } from "~/types/projects";
 
@@ -22,8 +23,16 @@ definePageMeta({
   pageTransition: { name: "fade-slide", mode: "out-in" },
 });
 
+const route = useRoute();
 const currentPage = ref(1);
 const limit = 10;
+const searchTerm = computed(() =>
+  typeof route.query.search === "string" ? route.query.search.trim() : "",
+);
+
+watch(searchTerm, () => {
+  currentPage.value = 1;
+});
 
 const {
   data: responseData,
@@ -31,15 +40,18 @@ const {
   isFetching,
   refetch,
 } = useApiQuery<ProjectsResponse>({
-  key: computed(() => `dashboard-projects-page-${currentPage.value}`),
+  key: computed(
+    () => `dashboard-projects-page-${currentPage.value}-${searchTerm.value}`,
+  ),
   url: "/projects",
   isPrivate: true,
   queryParams: () => ({
     page: currentPage.value,
     limit,
     sort: "-createdAt",
+    ...(searchTerm.value ? { searchTerm: searchTerm.value } : {}),
   }),
-  watch: [currentPage],
+  watch: [currentPage, searchTerm],
 });
 
 const successMessage = ref("");
@@ -84,6 +96,7 @@ const confirmDelete = async () => {
       private: true,
     });
     successMessage.value = "Project deleted successfully.";
+    toast.success(successMessage.value);
     showDeleteModal.value = false;
     selectedProjectForDelete.value = null;
 
@@ -94,6 +107,7 @@ const confirmDelete = async () => {
     }
   } catch (err: any) {
     errorMessage.value = err?.message || "Failed to delete project.";
+    toast.error(errorMessage.value);
     showDeleteModal.value = false;
     selectedProjectForDelete.value = null;
   } finally {
@@ -127,6 +141,11 @@ const handlePageChange = (page: number) => {
         <PhPlus :size="18" />
         <span>Add Project</span>
       </NuxtLink>
+    </div>
+
+    <!-- Search Bar (Right-aligned) -->
+    <div class="flex justify-end">
+      <CommonSearchField placeholder="Search projects, roles, tags..." />
     </div>
 
     <!-- Alert Notifications -->

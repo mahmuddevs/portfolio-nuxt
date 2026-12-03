@@ -4,6 +4,9 @@ import {
   PhHouse,
   PhSquaresFour,
   PhFolderOpen,
+  PhUserCircle,
+  PhShieldCheck,
+  PhEnvelopeSimple,
 } from '@phosphor-icons/vue'
 
 const authStore = useAuthStore()
@@ -123,6 +126,33 @@ const handleLogout = async () => {
           >
             <PhFolderOpen :size="15" class="text-foreground/50" />
             <span>Manage Projects</span>
+          </NuxtLink>
+
+          <NuxtLink
+            to="/dashboard/contacts"
+            class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
+            @click="isOpen = false"
+          >
+            <PhEnvelopeSimple :size="15" class="text-foreground/50" />
+            <span>Contacts</span>
+          </NuxtLink>
+
+          <NuxtLink
+            to="/dashboard/profile"
+            class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
+            @click="isOpen = false"
+          >
+            <PhUserCircle :size="15" class="text-foreground/50" />
+            <span>Profile</span>
+          </NuxtLink>
+
+          <NuxtLink
+            to="/dashboard/security"
+            class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
+            @click="isOpen = false"
+          >
+            <PhShieldCheck :size="15" class="text-foreground/50" />
+            <span>Security &amp; Sessions</span>
           </NuxtLink>
 
           <NuxtLink

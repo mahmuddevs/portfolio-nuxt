@@ -2,12 +2,27 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
-  modules: ['@pinia/nuxt'],
+  modules: ['@pinia/nuxt', 'vue-sonner/nuxt'],
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
   vite: {
     plugins: [tailwindcss() as any],
+  },
+  nitro: {
+    routeRules: {
+      '/**': {
+        headers: {
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+          ...(process.env.NODE_ENV === 'production'
+            ? { 'Strict-Transport-Security': 'max-age=31536000' }
+            : {}),
+        },
+      },
+    },
   },
   runtimeConfig: {
     public: {

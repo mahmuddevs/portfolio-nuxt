@@ -1,80 +1,69 @@
-import { RefreshToken } from '../../models/refresh-token'
-import { clearAuthCookies, setAuthCookies } from '../../utils/auth'
-import { getServerEnv } from '../../utils/env'
-import { compareHash } from '../../utils/hash'
-import { generateToken, verifyToken } from '../../utils/jwt'
+import { refreshSession } from '../../services/auth/auth-service'
+import { getClientIp, getUserAgent } from '../../utils/client-ip'
+import {
+  clearSessionCookies,
+  getAuthCookieNames,
+  setSessionCookies,
+} from '../../utils/cookie-util'
 
 export default defineEventHandler(async (event) => {
-  const accessToken = getCookie(event, 'accessToken')
-  const refreshToken = getCookie(event, 'refreshToken')
-  const env = getServerEnv()
+  const { refreshCookieName } = getAuthCookieNames()
+  const refreshToken = getCookie(event, refreshCookieName)
 
   if (!refreshToken) {
-    clearAuthCookies(event)
     throw createError({
       statusCode: 401,
-      statusMessage: 'Session expired',
-      data: { message: 'Session expired' },
+      statusMessage: 'No active session found. Please login.',
+      data: { message: 'No active session found. Please login.' },
     })
   }
-
-  await connectDB()
 
   try {
-    const payload = await verifyToken(refreshToken, env.refreshTokenSecret)
-    const sessions = await RefreshToken.find({ userId: payload.id })
-
-    let session = null
-    for (const s of sessions) {
-      if (await compareHash(refreshToken, s.refreshToken)) {
-        session = s
-        break
-      }
-    }
-
-    if (!session) throw new Error('Revoked')
-
-    if (!accessToken) {
-      clearAuthCookies(event)
-      throw createError({
-        statusCode: 401,
-        statusMessage: 'Access token missing',
-        data: { message: 'Access token missing' },
-      })
-    }
-
-    try {
-      await verifyToken(accessToken, env.accessTokenSecret)
-      return { status: 'success', message: 'Token still valid' }
-    } catch (err: any) {
-      if (err?.code !== 'ERR_JWT_EXPIRED' && err?.name !== 'JWTExpired') {
-        clearAuthCookies(event)
-        throw createError({
-          statusCode: 401,
-          statusMessage: 'Invalid session',
-          data: { message: 'Invalid session' },
-        })
-      }
-    }
-
-    const newAccessToken = await generateToken(
-      { id: payload.id, email: payload.email },
-      env.accessTokenSecret,
-      env.accessTokenExpiration,
-    )
-
-    setAuthCookies(event, [
-      { name: 'accessToken', value: newAccessToken, expiration: env.cookieExpirationTime },
-    ])
-
-    return { status: 'success', message: 'Token refreshed' }
-  } catch (err: any) {
-    if (err?.statusCode) throw err
-    clearAuthCookies(event)
+    await connectDB()
+  } catch {
+    // Keep cookies on transient DB outage
     throw createError({
-      statusCode: 401,
-      statusMessage: 'Session invalid',
-      data: { message: 'Session invalid' },
+      statusCode: 503,
+      statusMessage: 'Authentication service temporarily unavailable.',
+      data: { message: 'Authentication service temporarily unavailable.' },
     })
   }
+
+  const result = await refreshSession(refreshToken, {
+    ip: getClientIp(event),
+    userAgent: getUserAgent(event),
+  })
+
+  if (result.status === 'rotated') {
+    setSessionCookies(event, {
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      refreshMaxAgeSec: result.refreshMaxAgeSec,
+    })
+    return { status: 'success', message: 'Token refreshed' }
+  }
+
+  if (result.status === 'grace') {
+    // Concurrent request within grace window: issue access token only
+    setSessionCookies(event, {
+      accessToken: result.accessToken,
+    })
+    return { status: 'success', message: 'Token refreshed' }
+  }
+
+  if (result.status === 'unavailable') {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Authentication service temporarily unavailable.',
+      data: { message: 'Authentication service temporarily unavailable.' },
+    })
+  }
+
+  // Only rejected clears cookies
+  clearSessionCookies(event)
+  throw createError({
+    statusCode: 401,
+    statusMessage: 'Session invalid or expired. Please login again.',
+    data: { message: 'Session invalid or expired. Please login again.' },
+  })
 })

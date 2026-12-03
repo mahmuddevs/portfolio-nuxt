@@ -1,52 +1,54 @@
 <script lang="ts" setup>
-const route = useRoute()
-const isCollapsed = ref(false)
-const isMobileOpen = ref(false)
+const route = useRoute();
+const isCollapsed = ref(false);
+const isMobileOpen = ref(false);
 
 // Close mobile drawer on route change
 watch(
   () => route.path,
   () => {
-    isMobileOpen.value = false
+    isMobileOpen.value = false;
   },
-)
+);
 
 // Lock body scroll while mobile drawer is open, and release past lg breakpoint
 watch(isMobileOpen, (open) => {
-  if (!import.meta.client) return
-  document.body.style.overflow = open ? 'hidden' : ''
-})
+  if (!import.meta.client) return;
+  document.body.style.overflow = open ? "hidden" : "";
+});
 
 onMounted(() => {
-  const mediaQuery = window.matchMedia('(min-width: 1024px)')
+  const mediaQuery = window.matchMedia("(min-width: 1024px)");
   const handleChange = () => {
     if (mediaQuery.matches) {
-      isMobileOpen.value = false
+      isMobileOpen.value = false;
     }
-  }
-  mediaQuery.addEventListener('change', handleChange)
+  };
+  mediaQuery.addEventListener("change", handleChange);
 
   onUnmounted(() => {
-    mediaQuery.removeEventListener('change', handleChange)
-    document.body.style.overflow = ''
-  })
-})
+    mediaQuery.removeEventListener("change", handleChange);
+    document.body.style.overflow = "";
+  });
+});
 
 const handleToggleCollapse = () => {
-  isCollapsed.value = !isCollapsed.value
-}
+  isCollapsed.value = !isCollapsed.value;
+};
 
 const handleOpenMobile = () => {
-  isMobileOpen.value = true
-}
+  isMobileOpen.value = true;
+};
 
 const handleCloseMobile = () => {
-  isMobileOpen.value = false
-}
+  isMobileOpen.value = false;
+};
 </script>
 
 <template>
-  <div class="min-h-screen bg-secondary/25 dark:bg-background text-foreground flex flex-col font-sans antialiased">
+  <div
+    class="bg-secondary/25 dark:bg-background text-foreground flex flex-col font-sans antialiased"
+  >
     <!-- Mobile Drawer Backdrop -->
     <div
       v-if="isMobileOpen"
@@ -88,7 +90,9 @@ const handleCloseMobile = () => {
 <style>
 .fade-slide-enter-active,
 .fade-slide-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
 }
 
 .fade-slide-enter-from {

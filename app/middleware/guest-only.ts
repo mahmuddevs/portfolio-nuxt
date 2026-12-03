@@ -1,11 +1,11 @@
-export default defineNuxtRouteMiddleware(async () => {
+import { safeRedirect } from '../../shared/utils/redirect'
+
+export default defineNuxtRouteMiddleware(async (to) => {
   const authStore = useAuthStore()
 
-  if (authStore.loading) {
-    await authStore.checkAuth()
-  }
+  await authStore.checkAuth({ force: import.meta.client })
 
   if (authStore.isAuthenticated && authStore.isAdmin) {
-    return navigateTo('/dashboard')
+    return navigateTo(safeRedirect(to.query.redirect))
   }
 })

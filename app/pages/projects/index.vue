@@ -2,18 +2,27 @@
 import { PhSpinner } from '@phosphor-icons/vue'
 import type { ProjectsResponse } from '~/types/projects'
 
+const route = useRoute()
 const currentPage = ref(1)
 const limit = 6
+const searchTerm = computed(() =>
+  typeof route.query.search === 'string' ? route.query.search.trim() : '',
+)
+
+watch(searchTerm, () => {
+  currentPage.value = 1
+})
 
 const { data, isLoading } = useApiQuery<ProjectsResponse>({
-  key: computed(() => `projects-page-${currentPage.value}`),
+  key: computed(() => `projects-page-${currentPage.value}-${searchTerm.value}`),
   url: '/projects',
   queryParams: () => ({
     page: currentPage.value,
     limit,
     sort: '-createdAt',
+    ...(searchTerm.value ? { searchTerm: searchTerm.value } : {}),
   }),
-  watch: [currentPage],
+  watch: [currentPage, searchTerm],
 })
 
 const projects = computed(() => data.value?.projects || [])
@@ -53,6 +62,11 @@ const changePage = (pageNum: number) => {
         </template>
       </CommonSectionHeading>
 
+      <!-- Search Bar (Right-aligned) -->
+      <div class="flex justify-end">
+        <CommonSearchField placeholder="Search projects, technologies..." />
+      </div>
+
       <!-- Loading State -->
       <div v-if="isLoading" class="flex flex-col items-center justify-center py-20 space-y-3">
         <PhSpinner class="animate-spin text-primary" :size="36" />
@@ -63,7 +77,11 @@ const changePage = (pageNum: number) => {
       <div v-else-if="projects.length === 0" class="py-6">
         <CommonNoData
           title="No Projects Found"
-          message="There are no projects in the portfolio yet. Please check back later!"
+          :message="
+            searchTerm
+              ? `No projects matched &quot;${searchTerm}&quot;. Try another search term.`
+              : 'There are no projects in the portfolio yet. Please check back later!'
+          "
         />
       </div>
 
