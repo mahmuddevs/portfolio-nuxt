@@ -14,6 +14,7 @@ const defaultProjects: ProjectValidationType[] = [
     githubBackendUrl: 'https://github.com/mahmuddevs',
     liveUrl: 'https://mahmuddevs.dev',
     featured: true,
+    status: 'published',
     role: 'Fullstack Developer',
     timeline: '2 Months',
     overview:
@@ -40,6 +41,7 @@ const defaultProjects: ProjectValidationType[] = [
     githubBackendUrl: null,
     liveUrl: 'https://mahmuddevs.dev',
     featured: true,
+    status: 'published',
     role: 'Frontend Developer',
     timeline: '6 Weeks',
     overview:
@@ -66,6 +68,7 @@ const defaultProjects: ProjectValidationType[] = [
     githubBackendUrl: 'https://github.com/mahmuddevs',
     liveUrl: 'https://mahmuddevs.dev',
     featured: true,
+    status: 'published',
     role: 'MERN / MEVN Stack Developer',
     timeline: '2 Months',
     overview:

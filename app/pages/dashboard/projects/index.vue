@@ -12,6 +12,7 @@ import {
   PhCalendar,
   PhUser,
   PhWarning,
+  PhStar,
 } from "@phosphor-icons/vue";
 import { toast } from "vue-sonner";
 import { apiFetch } from "~/utils/api";
@@ -30,7 +31,27 @@ const searchTerm = computed(() =>
   typeof route.query.search === "string" ? route.query.search.trim() : "",
 );
 
-watch(searchTerm, () => {
+const statusFilter = computed(() => {
+  const raw = typeof route.query.status === "string" ? route.query.status.trim() : "";
+  return raw === "draft" || raw === "published" ? raw : "";
+});
+
+const featuredFilter = computed(() => {
+  const raw = typeof route.query.featured === "string" ? route.query.featured.trim() : "";
+  return raw === "true" || raw === "false" ? raw : "";
+});
+
+const statusFilterOptions = [
+  { value: "published", label: "Published" },
+  { value: "draft", label: "Draft" },
+];
+
+const featuredFilterOptions = [
+  { value: "true", label: "Featured" },
+  { value: "false", label: "Standard" },
+];
+
+watch([searchTerm, statusFilter, featuredFilter], () => {
   currentPage.value = 1;
 });
 
@@ -41,7 +62,8 @@ const {
   refetch,
 } = useApiQuery<ProjectsResponse>({
   key: computed(
-    () => `dashboard-projects-page-${currentPage.value}-${searchTerm.value}`,
+    () =>
+      `dashboard-projects-page-${currentPage.value}-${statusFilter.value || "all"}-${featuredFilter.value || "all"}-${searchTerm.value}`,
   ),
   url: "/projects",
   isPrivate: true,
@@ -49,10 +71,37 @@ const {
     page: currentPage.value,
     limit,
     sort: "-createdAt",
+    includeDrafts: "true",
     ...(searchTerm.value ? { searchTerm: searchTerm.value } : {}),
+    ...(statusFilter.value ? { status: statusFilter.value } : {}),
+    ...(featuredFilter.value ? { featured: featuredFilter.value } : {}),
   }),
-  watch: [currentPage, searchTerm],
+  watch: [currentPage, statusFilter, featuredFilter, searchTerm],
 });
+
+const togglingFeaturedSlug = ref<string | null>(null);
+const handleToggleFeatured = async (project: Project) => {
+  if (togglingFeaturedSlug.value) return;
+  const nextFeatured = !project.featured;
+  togglingFeaturedSlug.value = project.slug;
+  try {
+    await apiFetch(`/projects/${project.slug}`, {
+      method: "PATCH",
+      private: true,
+      body: { featured: nextFeatured },
+    });
+    toast.success(
+      nextFeatured
+        ? `"${project.title}" marked as Featured.`
+        : `"${project.title}" removed from Featured.`,
+    );
+    await refetch();
+  } catch (err: any) {
+    toast.error(err?.message || "Failed to update featured status.");
+  } finally {
+    togglingFeaturedSlug.value = null;
+  }
+};
 
 const successMessage = ref("");
 const errorMessage = ref("");
@@ -143,9 +192,25 @@ const handlePageChange = (page: number) => {
       </NuxtLink>
     </div>
 
-    <!-- Search Bar (Right-aligned) -->
-    <div class="flex justify-end">
+    <!-- Filters Bar (Right-aligned) -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-end gap-3">
       <CommonSearchField placeholder="Search projects, roles, tags..." />
+
+      <CommonFilterSelect
+        param-name="status"
+        prefix="Visibility:"
+        default-option-label="All"
+        :options="statusFilterOptions"
+        class-name="w-full sm:w-44"
+      />
+
+      <CommonFilterSelect
+        param-name="featured"
+        prefix="Showcase:"
+        default-option-label="All"
+        :options="featuredFilterOptions"
+        class-name="w-full sm:w-44"
+      />
     </div>
 
     <!-- Alert Notifications -->
@@ -264,8 +329,8 @@ const handlePageChange = (page: number) => {
               <th class="pb-3 pl-1 w-75">Project</th>
               <th class="pb-3 w-45">Role</th>
               <th class="pb-3 w-35">Timeline</th>
-              <th class="pb-3 text-center w-25">Status</th>
-              <th class="pb-3 pr-1 text-right w-30">Actions</th>
+              <th class="pb-3 text-center w-36">Status</th>
+              <th class="pb-3 pr-1 text-right w-36">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border/10">
@@ -323,25 +388,57 @@ const handlePageChange = (page: number) => {
                 {{ project.timeline }}
               </td>
 
-              <!-- Featured badge -->
-              <td class="py-4 text-center w-25 whitespace-nowrap">
-                <span
-                  v-if="project.featured"
-                  class="inline-flex items-center bg-primary/10 text-primary border border-primary/20 text-[10px] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider"
-                >
-                  Featured
-                </span>
-                <span
-                  v-else
-                  class="inline-flex items-center bg-secondary/40 text-foreground/45 border border-border/10 text-[10px] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider"
-                >
-                  Standard
-                </span>
+              <!-- Status & Featured badges -->
+              <td class="py-4 text-center w-36 whitespace-nowrap">
+                <div class="inline-flex flex-col items-center gap-1">
+                  <span
+                    class="inline-flex items-center text-[10px] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider border"
+                    :class="
+                      project.status === 'draft'
+                        ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
+                        : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25'
+                    "
+                  >
+                    {{ project.status === 'draft' ? 'Draft' : 'Published' }}
+                  </span>
+                  <span
+                    v-if="project.featured"
+                    class="inline-flex items-center gap-1 bg-primary/10 text-primary border border-primary/20 text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase tracking-wider"
+                  >
+                    <PhStar :size="10" weight="fill" />
+                    Featured
+                  </span>
+                </div>
               </td>
 
               <!-- Actions -->
-              <td class="py-4 pr-1 text-right w-30 whitespace-nowrap">
+              <td class="py-4 pr-1 text-right w-36 whitespace-nowrap">
                 <div class="inline-flex items-center gap-1">
+                  <!-- Toggle Featured -->
+                  <button
+                    type="button"
+                    :disabled="togglingFeaturedSlug === project.slug"
+                    class="p-2 rounded-lg border border-transparent transition-all cursor-pointer disabled:opacity-50"
+                    :class="
+                      project.featured
+                        ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/15 border-amber-500/20'
+                        : 'text-foreground/55 hover:text-amber-500 hover:bg-amber-500/10 hover:border-amber-500/20'
+                    "
+                    :title="project.featured ? 'Remove from Featured' : 'Make Featured'"
+                    @click="handleToggleFeatured(project)"
+                  >
+                    <PhSpinner
+                      v-if="togglingFeaturedSlug === project.slug"
+                      :size="16"
+                      class="animate-spin text-primary"
+                    />
+                    <PhStar
+                      v-else
+                      :size="16"
+                      :weight="project.featured ? 'fill' : 'regular'"
+                    />
+                  </button>
+
                   <!-- View Details -->
                   <button
                     class="p-2 rounded-lg text-foreground/60 hover:text-foreground hover:bg-secondary border border-transparent hover:border-border/10 transition-all cursor-pointer"
@@ -528,11 +625,11 @@ const handlePageChange = (page: number) => {
                   class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
                   >Project Overview</span
                 >
-                <p
-                  class="text-sm text-foreground/80 leading-relaxed whitespace-pre-line"
-                >
-                  {{ selectedProjectForPreview?.overview }}
-                </p>
+                <CommonSunEditorContent
+                  :content="selectedProjectForPreview?.overview"
+                  fallback="No overview added yet."
+                  class="text-foreground/80"
+                />
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -542,11 +639,13 @@ const handlePageChange = (page: number) => {
                   >
                     Challenges Encountered
                   </span>
-                  <p
-                    class="text-sm text-foreground/80 leading-relaxed whitespace-pre-line bg-red-500/2 border border-red-500/10 p-3 rounded-lg"
-                  >
-                    {{ selectedProjectForPreview?.challenges }}
-                  </p>
+                  <div class="bg-red-500/2 border border-red-500/10 p-3 rounded-lg">
+                    <CommonSunEditorContent
+                      :content="selectedProjectForPreview?.challenges"
+                      fallback="No challenges added yet."
+                      class="text-foreground/80"
+                    />
+                  </div>
                 </div>
                 <div class="space-y-1.5">
                   <span
@@ -554,11 +653,13 @@ const handlePageChange = (page: number) => {
                   >
                     Solution Implemented
                   </span>
-                  <p
-                    class="text-sm text-foreground/80 leading-relaxed whitespace-pre-line bg-emerald-500/2 border border-emerald-500/10 p-3 rounded-lg"
-                  >
-                    {{ selectedProjectForPreview?.solution }}
-                  </p>
+                  <div class="bg-emerald-500/2 border border-emerald-500/10 p-3 rounded-lg">
+                    <CommonSunEditorContent
+                      :content="selectedProjectForPreview?.solution"
+                      fallback="No solution added yet."
+                      class="text-foreground/80"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

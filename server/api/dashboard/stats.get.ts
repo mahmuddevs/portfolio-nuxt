@@ -64,8 +64,8 @@ export default defineEventHandler(async (event) => {
     Visit.countDocuments({ month: currentMonthKey }),
     Contact.countDocuments({ status: 'unread' }),
     Contact.countDocuments({}),
-    Project.countDocuments({}),
-    Project.countDocuments({ featured: true }),
+    Project.countDocuments({ status: { $ne: 'draft' } }),
+    Project.countDocuments({ featured: true, status: { $ne: 'draft' } }),
     Visit.aggregate<{ _id: string; count: number }>([
       { $match: { month: { $in: monthKeys } } },
       { $group: { _id: '$month', count: { $sum: 1 } } },

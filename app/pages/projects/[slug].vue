@@ -105,8 +105,8 @@ const lightboxSources = computed(() => {
           <ProjectDetailsDetailSidebar
             :title="project.title"
             :tags="project.tags"
-            :github-frontend-url="project.githubFrontendUrl"
-            :github-backend-url="project.githubBackendUrl"
+            :github-frontend-url="project.githubFrontendUrl || undefined"
+            :github-backend-url="project.githubBackendUrl || undefined"
             :live-url="project.liveUrl"
           />
         </div>

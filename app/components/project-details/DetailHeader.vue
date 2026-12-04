@@ -19,9 +19,10 @@ defineProps<{
       <h2 class="capitalize">
         {{ title.split(' - ')[0] }} <span>{{ title.split(' - ')[1] || '' }}</span>
       </h2>
-      <p class="text-base sm:text-lg text-foreground/75 leading-relaxed max-w-3xl">
-        {{ overview }}
-      </p>
+      <CommonSunEditorContent
+        :content="overview"
+        class="text-foreground/75 max-w-3xl"
+      />
     </div>
 
     <!-- Quick Meta Panel -->

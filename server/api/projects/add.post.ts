@@ -9,11 +9,16 @@ export default defineEventHandler(async (event) => {
 
   const parsed = ProjectValidationSchema.safeParse(rawBody)
   if (!parsed.success) {
+    const errors: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join('.') || 'root'
+      if (!errors[key]) errors[key] = issue.message
+    }
     const message = parsed.error.issues[0]?.message || 'Validation failed'
     throw createError({
       statusCode: 400,
       statusMessage: message,
-      data: { message },
+      data: { message, errors },
     })
   }
 
@@ -24,7 +29,10 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 400,
         statusMessage: 'Project with this slug already exists',
-        data: { message: 'Project with this slug already exists' },
+        data: {
+          message: 'Project with this slug already exists',
+          errors: { title: 'A project with this title/slug already exists.' },
+        },
       })
     }
   }
@@ -34,7 +42,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     status: 'success',
-    message: 'Project created successfully',
+    message: data.status === 'draft' ? 'Project saved as draft' : 'Project published successfully',
     data: newProject,
   }
 })

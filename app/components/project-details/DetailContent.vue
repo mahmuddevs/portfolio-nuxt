@@ -16,9 +16,7 @@ defineProps<{
         <PhLightbulb class="text-primary" :size="28" />
         The Challenge
       </h4>
-      <p class="text-foreground/75 leading-relaxed text-sm sm:text-base">
-        {{ challenges }}
-      </p>
+      <CommonSunEditorContent :content="challenges" class="text-foreground/75" />
     </div>
 
     <!-- Project Solution -->
@@ -27,9 +25,7 @@ defineProps<{
         <PhCheckCircle class="text-primary" :size="28" />
         The Solution
       </h4>
-      <p class="text-foreground/75 leading-relaxed text-sm sm:text-base">
-        {{ solution }}
-      </p>
+      <CommonSunEditorContent :content="solution" class="text-foreground/75" />
     </div>
 
     <!-- Architectural Features -->
