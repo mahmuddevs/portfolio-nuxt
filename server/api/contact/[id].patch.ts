@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const updated = await Contact.findByIdAndUpdate(
     id,
     { $set: updatePayload },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
 
   if (!updated) {

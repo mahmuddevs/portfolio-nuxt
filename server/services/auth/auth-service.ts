@@ -263,7 +263,7 @@ export async function refreshSession(
             userAgent: meta.userAgent,
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
 
       if (updated) {
@@ -410,7 +410,7 @@ export async function revokeSessionByTokens(
             revokedAt: null,
           },
           { $set: { revokedAt: now } },
-          { new: true },
+          { returnDocument: 'after' },
         )
         if (session) {
           await recordAuthEvent({
@@ -549,7 +549,7 @@ export async function revokeSessionForUser(
       revokedAt: null,
     },
     { $set: { revokedAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   )
 
   if (!updated) {
@@ -714,7 +714,7 @@ export async function updateProfile(
   const updated = (await User.findByIdAndUpdate(
     user._id,
     { $set: updates },
-    { new: true },
+    { returnDocument: 'after' },
   )) as UserDoc
 
   if (emailChanged) {

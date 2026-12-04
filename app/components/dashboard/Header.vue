@@ -21,6 +21,7 @@ const currentTitle = computed(() => {
   if (pathname.startsWith('/dashboard/projects/edit')) return 'Edit Project'
   if (pathname.startsWith('/dashboard/projects')) return 'All Projects'
   if (pathname.startsWith('/dashboard/contacts')) return 'Contacts'
+  if (pathname.startsWith('/dashboard/skills')) return 'Skills'
   if (pathname.startsWith('/dashboard/profile')) return 'Profile'
   if (pathname.startsWith('/dashboard/security')) return 'Security'
   if (pathname.startsWith('/dashboard/settings')) return 'Settings'

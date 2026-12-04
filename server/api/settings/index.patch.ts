@@ -210,7 +210,7 @@ export default defineEventHandler(async (event) => {
       $setOnInsert: { _id: 'default' },
     },
     {
-      new: true,
+      returnDocument: 'after',
       upsert: true,
       setDefaultsOnInsert: true,
     },

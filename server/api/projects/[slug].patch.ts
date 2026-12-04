@@ -39,7 +39,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const updatedProject = await Project.findOneAndUpdate({ slug }, data, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   })
 
