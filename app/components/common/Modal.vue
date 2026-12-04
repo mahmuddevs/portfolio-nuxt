@@ -101,14 +101,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <Transition
-      enter-active-class="transition duration-200 ease-out"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition duration-150 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
-    >
+    <Transition name="common-modal" :duration="{ enter: 180, leave: 140 }">
       <div
         v-if="isOpen"
         class="fixed inset-0 z-100 flex items-center justify-center p-4 sm:p-6 overflow-hidden whitespace-normal wrap-break-word text-start"
@@ -117,14 +110,14 @@ onUnmounted(() => {
         aria-modal="true"
       >
         <div
-          class="fixed inset-0 bg-black/55 backdrop-blur-xs transition-opacity duration-200"
+          class="common-modal-backdrop fixed inset-0 bg-black/55 backdrop-blur-xs"
           :class="backdropClass"
           aria-hidden="true"
           @click="closeOnBackdropClick ? handleClose() : undefined"
         />
 
         <div
-          class="relative z-10 flex w-full flex-col max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3.5rem)] rounded-2xl border border-border/15 dark:border-white/10 bg-background text-foreground shadow-2xl overflow-hidden transition-all duration-200"
+          class="common-modal-panel relative z-10 flex w-full flex-col max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3.5rem)] rounded-2xl border border-border/15 dark:border-white/10 bg-background text-foreground shadow-2xl overflow-hidden"
           :class="[sizeClasses[size] || sizeClasses.lg, contentClass]"
           @click.stop
         >
@@ -185,3 +178,17 @@ onUnmounted(() => {
     </Transition>
   </Teleport>
 </template>
+
+<style scoped>
+/* Animate only the dialog panel, keeping backdrop-filter un-flattened for instant blur */
+.common-modal-enter-active .common-modal-panel,
+.common-modal-leave-active .common-modal-panel {
+  transition: opacity 0.16s cubic-bezier(0.16, 1, 0.3, 1), transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.common-modal-enter-from .common-modal-panel,
+.common-modal-leave-to .common-modal-panel {
+  opacity: 0;
+  transform: scale(0.96) translateY(6px);
+}
+</style>

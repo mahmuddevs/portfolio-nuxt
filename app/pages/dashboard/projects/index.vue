@@ -486,342 +486,288 @@ const handlePageChange = (page: number) => {
     </div>
 
     <!-- Preview Modal -->
-    <transition name="fade">
-      <div
-        v-if="showPreviewModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-      >
-        <!-- Backdrop -->
-        <div
-          class="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          @click="closePreview"
-        />
+    <CommonModal
+      :is-open="showPreviewModal"
+      size="3xl"
+      :title="selectedProjectForPreview?.title || 'Project Preview'"
+      :description="selectedProjectForPreview?.slug"
+      @close="closePreview"
+    >
+      <template #icon>
+        <PhFolderOpen :size="18" class="text-primary" />
+      </template>
 
-        <!-- Modal Box -->
+      <div class="space-y-6">
+        <!-- Project Image Gallery -->
         <div
-          class="relative bg-background border border-border/10 dark:border-white/5 rounded-xl shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden z-10 transition-transform duration-300 scale-100"
+          v-if="
+            selectedProjectForPreview?.images &&
+            selectedProjectForPreview.images.length > 0
+          "
+          class="space-y-2"
         >
-          <!-- Modal Header -->
-          <div
-            class="flex items-center justify-between p-5 border-b border-border/10 dark:border-white/5 bg-secondary/20"
+          <span
+            class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
+            >Project Media</span
           >
-            <div class="flex items-center gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <a
+              v-for="(img, idx) in selectedProjectForPreview.images"
+              :key="idx"
+              :href="img"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="relative aspect-video rounded-lg overflow-hidden border border-border/10 hover:border-primary/50 group"
+            >
+              <img
+                :src="img"
+                alt="Project Media"
+                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              />
               <span
-                class="p-2 rounded-lg bg-primary/10 text-primary border border-primary/20"
+                class="absolute bottom-2 right-2 px-2 py-0.5 bg-black/70 text-[9px] text-white rounded font-mono"
               >
-                <PhFolderOpen :size="20" />
+                #{{ Number(idx) + 1 }}
               </span>
-              <div>
-                <h6 class="font-bold leading-tight">
-                  {{ selectedProjectForPreview?.title }}
-                </h6>
-                <span
-                  class="text-[10px] text-foreground/45 font-mono select-all"
-                >
-                  {{ selectedProjectForPreview?.slug }}
-                </span>
-              </div>
-            </div>
-            <button
-              class="p-1.5 rounded-lg hover:bg-secondary text-foreground/50 hover:text-foreground transition-all cursor-pointer"
-              @click="closePreview"
-            >
-              <PhX :size="18" />
-            </button>
+            </a>
           </div>
+        </div>
 
-          <!-- Modal Body (Scrollable) -->
-          <div class="flex-1 overflow-y-auto p-6 space-y-6">
-            <!-- Project Image Gallery -->
-            <div
-              v-if="
-                selectedProjectForPreview?.images &&
-                selectedProjectForPreview.images.length > 0
-              "
-              class="space-y-2"
-            >
-              <span
-                class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
-                >Project Media</span
-              >
-              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <a
-                  v-for="(img, idx) in selectedProjectForPreview.images"
-                  :key="idx"
-                  :href="img"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="relative aspect-video rounded-lg overflow-hidden border border-border/10 hover:border-primary/50 group"
-                >
-                  <img
-                    :src="img"
-                    alt="Project Media"
-                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <span
-                    class="absolute bottom-2 right-2 px-2 py-0.5 bg-black/70 text-[9px] text-white rounded font-mono"
-                  >
-                    #{{ Number(idx) + 1 }}
-                  </span>
-                </a>
-              </div>
-            </div>
-
-            <!-- Basic Metadata Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div
-                class="flex items-center gap-3 p-4 rounded-xl bg-secondary/20 dark:bg-white/2 border border-border/5"
-              >
-                <span class="p-2.5 rounded-lg bg-background text-foreground/70">
-                  <PhUser :size="18" />
-                </span>
-                <div>
-                  <p
-                    class="text-[10px] text-foreground/45 uppercase tracking-wider font-semibold"
-                  >
-                    Your Role
-                  </p>
-                  <p class="text-sm font-medium">
-                    {{ selectedProjectForPreview?.role }}
-                  </p>
-                </div>
-              </div>
-              <div
-                class="flex items-center gap-3 p-4 rounded-xl bg-secondary/20 dark:bg-white/2 border border-border/5"
-              >
-                <span class="p-2.5 rounded-lg bg-background text-foreground/70">
-                  <PhCalendar :size="18" />
-                </span>
-                <div>
-                  <p
-                    class="text-[10px] text-foreground/45 uppercase tracking-wider font-semibold"
-                  >
-                    Timeline
-                  </p>
-                  <p class="text-sm font-medium">
-                    {{ selectedProjectForPreview?.timeline }}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Description -->
-            <div class="space-y-1.5">
-              <span
-                class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
-                >Short Description</span
-              >
+        <!-- Basic Metadata Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div
+            class="flex items-center gap-3 p-4 rounded-xl bg-secondary/20 dark:bg-white/2 border border-border/5"
+          >
+            <span class="p-2.5 rounded-lg bg-background text-foreground/70">
+              <PhUser :size="18" />
+            </span>
+            <div>
               <p
-                class="text-sm text-foreground/80 leading-relaxed bg-secondary/10 dark:bg-white/1 p-3.5 rounded-lg border border-border/5"
+                class="text-[10px] text-foreground/45 uppercase tracking-wider font-semibold"
               >
-                {{ selectedProjectForPreview?.description }}
+                Your Role
+              </p>
+              <p class="text-sm font-medium">
+                {{ selectedProjectForPreview?.role || '—' }}
               </p>
             </div>
+          </div>
+          <div
+            class="flex items-center gap-3 p-4 rounded-xl bg-secondary/20 dark:bg-white/2 border border-border/5"
+          >
+            <span class="p-2.5 rounded-lg bg-background text-foreground/70">
+              <PhCalendar :size="18" />
+            </span>
+            <div>
+              <p
+                class="text-[10px] text-foreground/45 uppercase tracking-wider font-semibold"
+              >
+                Timeline
+              </p>
+              <p class="text-sm font-medium">
+                {{ selectedProjectForPreview?.timeline || '—' }}
+              </p>
+            </div>
+          </div>
+        </div>
 
-            <!-- Case Study Sections -->
-            <div class="space-y-4">
-              <div class="space-y-1.5">
-                <span
-                  class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
-                  >Project Overview</span
-                >
+        <!-- Description -->
+        <div class="space-y-1.5">
+          <span
+            class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
+            >Short Description</span
+          >
+          <p
+            class="text-sm text-foreground/80 leading-relaxed bg-secondary/10 dark:bg-white/1 p-3.5 rounded-lg border border-border/5"
+          >
+            {{ selectedProjectForPreview?.description || 'No description added yet.' }}
+          </p>
+        </div>
+
+        <!-- Case Study Sections -->
+        <div class="space-y-4">
+          <div class="space-y-1.5">
+            <span
+              class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
+              >Project Overview</span
+            >
+            <CommonSunEditorContent
+              :content="selectedProjectForPreview?.overview"
+              fallback="No overview added yet."
+              class="text-foreground/80"
+            />
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="space-y-1.5">
+              <span
+                class="text-xs font-semibold text-red-500/90 uppercase tracking-wider"
+              >
+                Challenges Encountered
+              </span>
+              <div class="bg-red-500/2 border border-red-500/10 p-3 rounded-lg">
                 <CommonSunEditorContent
-                  :content="selectedProjectForPreview?.overview"
-                  fallback="No overview added yet."
+                  :content="selectedProjectForPreview?.challenges"
+                  fallback="No challenges added yet."
                   class="text-foreground/80"
                 />
               </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="space-y-1.5">
-                  <span
-                    class="text-xs font-semibold text-red-500/90 uppercase tracking-wider"
-                  >
-                    Challenges Encountered
-                  </span>
-                  <div class="bg-red-500/2 border border-red-500/10 p-3 rounded-lg">
-                    <CommonSunEditorContent
-                      :content="selectedProjectForPreview?.challenges"
-                      fallback="No challenges added yet."
-                      class="text-foreground/80"
-                    />
-                  </div>
-                </div>
-                <div class="space-y-1.5">
-                  <span
-                    class="text-xs font-semibold text-emerald-500/90 uppercase tracking-wider"
-                  >
-                    Solution Implemented
-                  </span>
-                  <div class="bg-emerald-500/2 border border-emerald-500/10 p-3 rounded-lg">
-                    <CommonSunEditorContent
-                      :content="selectedProjectForPreview?.solution"
-                      fallback="No solution added yet."
-                      class="text-foreground/80"
-                    />
-                  </div>
-                </div>
-              </div>
             </div>
-
-            <!-- Key Features -->
-            <div
-              v-if="
-                selectedProjectForPreview?.features &&
-                selectedProjectForPreview.features.length > 0
-              "
-              class="space-y-2"
-            >
+            <div class="space-y-1.5">
               <span
-                class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
-                >Key Features</span
+                class="text-xs font-semibold text-emerald-500/90 uppercase tracking-wider"
               >
-              <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 list-none pl-0">
-                <li
-                  v-for="(feature, idx) in selectedProjectForPreview.features"
-                  :key="idx"
-                  class="flex items-start gap-2 text-sm text-foreground/85"
-                >
-                  <span
-                    class="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0"
-                  />
-                  <span>{{ feature }}</span>
-                </li>
-              </ul>
-            </div>
-
-            <!-- Technologies/Tags -->
-            <div
-              v-if="
-                selectedProjectForPreview?.tags &&
-                selectedProjectForPreview.tags.length > 0
-              "
-              class="space-y-2"
-            >
-              <span
-                class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
-                >Technologies Used</span
-              >
-              <div class="flex flex-wrap gap-1.5">
-                <span
-                  v-for="tag in selectedProjectForPreview.tags"
-                  :key="tag"
-                  class="bg-secondary/60 dark:bg-white/5 border border-border/10 text-xs px-2.5 py-1 rounded-lg font-medium text-foreground/80"
-                >
-                  {{ tag }}
-                </span>
+                Solution Implemented
+              </span>
+              <div class="bg-emerald-500/2 border border-emerald-500/10 p-3 rounded-lg">
+                <CommonSunEditorContent
+                  :content="selectedProjectForPreview?.solution"
+                  fallback="No solution added yet."
+                  class="text-foreground/80"
+                />
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- Modal Footer -->
-          <div
-            class="flex items-center justify-between p-5 border-t border-border/10 dark:border-white/5 bg-secondary/10"
+        <!-- Key Features -->
+        <div
+          v-if="
+            selectedProjectForPreview?.features &&
+            selectedProjectForPreview.features.length > 0
+          "
+          class="space-y-2"
+        >
+          <span
+            class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
+            >Key Features</span
           >
-            <!-- External Site Links -->
-            <div class="flex flex-wrap gap-2">
-              <!-- Live Site -->
-              <a
-                v-if="selectedProjectForPreview?.liveUrl"
-                :href="selectedProjectForPreview.liveUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-lg text-xs font-semibold hover:bg-primary hover:text-white transition-all cursor-pointer"
-              >
-                <PhLink :size="14" />
-                <span>Live Site</span>
-              </a>
-
-              <!-- Github Frontend -->
-              <a
-                v-if="selectedProjectForPreview?.githubFrontendUrl"
-                :href="selectedProjectForPreview.githubFrontendUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary hover:bg-secondary/80 border border-border/10 rounded-lg text-xs font-semibold text-foreground/80 hover:text-foreground transition-all cursor-pointer"
-              >
-                <PhGithubLogo :size="14" />
-                <span>Frontend Repo</span>
-              </a>
-
-              <!-- Github Backend -->
-              <a
-                v-if="selectedProjectForPreview?.githubBackendUrl"
-                :href="selectedProjectForPreview.githubBackendUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary hover:bg-secondary/80 border border-border/10 rounded-lg text-xs font-semibold text-foreground/80 hover:text-foreground transition-all cursor-pointer"
-              >
-                <PhGithubLogo :size="14" />
-                <span>Backend Repo</span>
-              </a>
-            </div>
-
-            <button
-              class="px-4 py-2 bg-secondary hover:bg-secondary/85 border border-border/10 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-              @click="closePreview"
+          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 list-none pl-0">
+            <li
+              v-for="(feature, idx) in selectedProjectForPreview.features"
+              :key="idx"
+              class="flex items-start gap-2 text-sm text-foreground/85"
             >
-              Close
-            </button>
+              <span
+                class="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0"
+              />
+              <span>{{ feature }}</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Technologies/Tags -->
+        <div
+          v-if="
+            selectedProjectForPreview?.tags &&
+            selectedProjectForPreview.tags.length > 0
+          "
+          class="space-y-2"
+        >
+          <span
+            class="text-xs font-semibold text-foreground/75 uppercase tracking-wider"
+            >Technologies Used</span
+          >
+          <div class="flex flex-wrap gap-1.5">
+            <span
+              v-for="tag in selectedProjectForPreview.tags"
+              :key="tag"
+              class="bg-secondary/60 dark:bg-white/5 border border-border/10 text-xs px-2.5 py-1 rounded-lg font-medium text-foreground/80"
+            >
+              {{ tag }}
+            </span>
           </div>
         </div>
       </div>
-    </transition>
+
+      <template #footer>
+        <div class="w-full flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-2">
+            <a
+              v-if="selectedProjectForPreview?.liveUrl"
+              :href="selectedProjectForPreview.liveUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-lg text-xs font-semibold hover:bg-primary hover:text-white transition-all cursor-pointer"
+            >
+              <PhLink :size="14" />
+              <span>Live Site</span>
+            </a>
+
+            <a
+              v-if="selectedProjectForPreview?.githubFrontendUrl"
+              :href="selectedProjectForPreview.githubFrontendUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary hover:bg-secondary/80 border border-border/10 rounded-lg text-xs font-semibold text-foreground/80 hover:text-foreground transition-all cursor-pointer"
+            >
+              <PhGithubLogo :size="14" />
+              <span>Frontend Repo</span>
+            </a>
+
+            <a
+              v-if="selectedProjectForPreview?.githubBackendUrl"
+              :href="selectedProjectForPreview.githubBackendUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary hover:bg-secondary/80 border border-border/10 rounded-lg text-xs font-semibold text-foreground/80 hover:text-foreground transition-all cursor-pointer"
+            >
+              <PhGithubLogo :size="14" />
+              <span>Backend Repo</span>
+            </a>
+          </div>
+
+          <button
+            type="button"
+            class="px-4 py-2 bg-secondary hover:bg-secondary/85 border border-border/10 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+            @click="closePreview"
+          >
+            Close
+          </button>
+        </div>
+      </template>
+    </CommonModal>
 
     <!-- Delete Confirmation Modal -->
-    <transition name="fade">
-      <div
-        v-if="showDeleteModal"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-      >
-        <!-- Backdrop -->
-        <div
-          class="absolute inset-0 bg-black/60 backdrop-blur-sm"
+    <CommonModal
+      :is-open="showDeleteModal"
+      size="md"
+      title="Delete Project?"
+      :close-on-backdrop-click="!isDeleting"
+      :close-on-escape="!isDeleting"
+      :show-close-button="!isDeleting"
+      @close="closeDelete"
+    >
+      <template #icon>
+        <PhWarning :size="18" class="text-red-500" />
+      </template>
+
+      <p class="text-xs sm:text-sm text-foreground/65 leading-relaxed">
+        Are you sure you want to delete
+        <span class="font-semibold text-foreground">{{ selectedProjectForDelete?.title }}</span>?
+        This action is permanent and cannot be undone.
+      </p>
+
+      <template #footer>
+        <button
+          type="button"
+          :disabled="isDeleting"
+          class="px-4 py-2 bg-secondary hover:bg-secondary/85 border border-border/10 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           @click="closeDelete"
-        />
-
-        <!-- Modal box -->
-        <div
-          class="relative bg-background border border-border/10 dark:border-white/5 rounded-xl shadow-2xl max-w-md w-full p-6 space-y-6 z-10 transition-transform duration-300 scale-100"
         >
-          <div class="flex items-start gap-4">
-            <span
-              class="p-3 rounded-full bg-red-500/10 text-red-500 border border-red-500/20 shrink-0"
-            >
-              <PhWarning :size="24" />
-            </span>
-            <div class="space-y-1.5">
-              <h6 class="font-bold leading-tight">Delete Project?</h6>
-              <p class="text-xs text-foreground/50 leading-relaxed">
-                Are you sure you want to delete
-                <span class="font-semibold text-foreground">{{
-                  selectedProjectForDelete?.title
-                }}</span
-                >? This action is permanent and cannot be undone.
-              </p>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-end gap-3 pt-2">
-            <button
-              :disabled="isDeleting"
-              class="px-4 py-2 bg-secondary hover:bg-secondary/85 border border-border/10 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              @click="closeDelete"
-            >
-              Cancel
-            </button>
-            <button
-              :disabled="isDeleting"
-              class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-semibold shadow-sm shadow-red-500/20 hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              @click="confirmDelete"
-            >
-              <PhSpinner v-if="isDeleting" class="animate-spin" :size="14" />
-              <span>{{ isDeleting ? "Deleting..." : "Delete" }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </transition>
+          Cancel
+        </button>
+        <button
+          type="button"
+          :disabled="isDeleting"
+          class="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-semibold shadow-sm shadow-red-500/20 hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          @click="confirmDelete"
+        >
+          <PhSpinner v-if="isDeleting" class="animate-spin" :size="14" />
+          <span>{{ isDeleting ? "Deleting..." : "Delete" }}</span>
+        </button>
+      </template>
+    </CommonModal>
   </div>
 </template>
 
