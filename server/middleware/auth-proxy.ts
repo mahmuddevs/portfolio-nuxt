@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { getSessionUser, refreshSession } from '../services/auth/auth-service'
+import { getSessionStatus, refreshSession } from '../services/auth/auth-service'
 import { getClientIp, getUserAgent } from '../utils/client-ip'
 import {
   clearSessionCookies,
@@ -141,11 +141,19 @@ export default defineEventHandler(async (event) => {
       return
     }
 
+    if (authState.state === 'unavailable') {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Authentication service temporarily unavailable. Please try again shortly.',
+        data: { message: 'Authentication service temporarily unavailable. Please try again shortly.' },
+      })
+    }
+
     if (authState.state === 'rejected') {
       clearSessionCookies(event)
     }
 
-    // anonymous, rejected, or unavailable -> redirect to sign-in (keep cookies on unavailable/anonymous)
+    // anonymous or rejected -> redirect to sign-in (keep cookies on anonymous)
     const target = `${SIGN_IN_PATH}?redirect=${encodeURIComponent(`${pathname}${url.search}`)}`
     return sendRedirect(event, target, 302)
   }
@@ -161,8 +169,12 @@ export default defineEventHandler(async (event) => {
     await connectDB()
 
     if (accessToken) {
-      const session = await getSessionUser(accessToken)
-      if (session) {
+      const sessionStatus = await getSessionStatus(accessToken)
+      if (sessionStatus.status === 'unavailable') {
+        // Keep cookies and render sign-in page without forcing refresh during transient outage
+        return
+      }
+      if (sessionStatus.status === 'valid') {
         const redirectTarget = safeRedirect(url.searchParams.get('redirect'))
         return sendRedirect(event, redirectTarget, 302)
       }

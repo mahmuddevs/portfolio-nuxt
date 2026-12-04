@@ -40,7 +40,11 @@ export default defineEventHandler(async (event) => {
       refreshToken: result.refreshToken,
       refreshMaxAgeSec: result.refreshMaxAgeSec,
     })
-    return { status: 'success', message: 'Token refreshed' }
+    return {
+      status: 'success',
+      message: 'Token refreshed',
+      data: { accessExpiresAt: result.accessExpiresAt },
+    }
   }
 
   if (result.status === 'grace') {
@@ -48,7 +52,11 @@ export default defineEventHandler(async (event) => {
     setSessionCookies(event, {
       accessToken: result.accessToken,
     })
-    return { status: 'success', message: 'Token refreshed' }
+    return {
+      status: 'success',
+      message: 'Token refreshed',
+      data: { accessExpiresAt: result.accessExpiresAt },
+    }
   }
 
   if (result.status === 'unavailable') {

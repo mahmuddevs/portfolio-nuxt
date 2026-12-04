@@ -6,6 +6,7 @@ export type FetchOptions<TBody = unknown> = {
   query?: Record<string, any>
   private?: boolean
   headers?: Record<string, string>
+  nuxtApp?: ReturnType<typeof useNuxtApp>
 }
 
 export type ApiError = {
@@ -22,13 +23,29 @@ type SsrAwareEvent = {
       setHeader?: (name: string, value: number | string | readonly string[]) => void
     }
   }
+  context?: Record<string, any>
+  web?: {
+    request?: {
+      headers?: Headers
+    }
+  }
   _headers?: Headers
 }
 
 type NuxtAuthState = {
-  _authRefreshPromise?: Promise<void> | null
+  _authRefreshPromise?: Promise<number | null> | null
   _onSessionExpired?: (() => void) | null
+  _onTokenRefreshed?: ((accessExpiresAt: number | null) => void) | null
 }
+
+export const AUTH_BROADCAST_CHANNEL = 'portfolio-auth'
+const AUTH_REFRESH_LOCK_NAME = 'portfolio-auth-refresh'
+const LAST_REFRESH_STORAGE_KEY = 'portfolio:auth:lastRefresh'
+const RECENT_REFRESH_REUSE_WINDOW_MS = 3000
+
+export type AuthBroadcastMessage =
+  | { type: 'refreshed'; accessExpiresAt: number | null }
+  | { type: 'signed-out' }
 
 export const registerSessionExpiredHandler = (
   nuxtApp: ReturnType<typeof useNuxtApp>,
@@ -37,13 +54,80 @@ export const registerSessionExpiredHandler = (
   ;(nuxtApp as unknown as NuxtAuthState)._onSessionExpired = callback
 }
 
+export const registerTokenRefreshedHandler = (
+  nuxtApp: ReturnType<typeof useNuxtApp>,
+  callback: (accessExpiresAt: number | null) => void,
+) => {
+  ;(nuxtApp as unknown as NuxtAuthState)._onTokenRefreshed = callback
+}
+
+export const broadcastAuthEvent = (payload: AuthBroadcastMessage) => {
+  if (!import.meta.client || typeof BroadcastChannel === 'undefined') return
+  try {
+    const channel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL)
+    channel.postMessage(payload)
+    channel.close()
+  } catch {
+    // Ignore BroadcastChannel errors in restricted contexts
+  }
+}
+
+const readRecentRefreshMeta = (): { refreshedAt: number; accessExpiresAt: number | null } | null => {
+  if (!import.meta.client) return null
+  try {
+    const raw = localStorage.getItem(LAST_REFRESH_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (typeof parsed?.refreshedAt !== 'number') return null
+    return {
+      refreshedAt: parsed.refreshedAt,
+      accessExpiresAt: typeof parsed.accessExpiresAt === 'number' ? parsed.accessExpiresAt : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+export const recordClientRefreshMeta = (accessExpiresAt: number | null) => {
+  if (!import.meta.client) return
+  try {
+    localStorage.setItem(
+      LAST_REFRESH_STORAGE_KEY,
+      JSON.stringify({ refreshedAt: Date.now(), accessExpiresAt }),
+    )
+  } catch {
+    // Ignore storage quota / private mode failures
+  }
+  broadcastAuthEvent({ type: 'refreshed', accessExpiresAt })
+}
+
+export const withCrossTabAuthLock = async <T>(task: () => Promise<T>): Promise<T> => {
+  if (import.meta.client && typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return await navigator.locks.request(AUTH_REFRESH_LOCK_NAME, task)
+  }
+  return await task()
+}
+
+export const waitForPendingAuthRefresh = async (
+  nuxtApp: ReturnType<typeof useNuxtApp>,
+): Promise<void> => {
+  const authState = nuxtApp as unknown as NuxtAuthState
+  if (authState._authRefreshPromise) {
+    try {
+      await authState._authRefreshPromise
+    } catch {
+      // Callers handle their own auth check / fallback
+    }
+  }
+}
+
 const isAuthEndpoint = (endpoint: string): boolean => {
   const path = endpoint.split('?')[0] || ''
   return (
     path === '/auth' ||
-    path.includes('/auth/login') ||
-    path.includes('/auth/logout') ||
-    path.includes('/auth/refresh-access-token')
+    path === '/auth/login' ||
+    path === '/auth/logout' ||
+    path === '/auth/refresh-access-token'
   )
 }
 
@@ -74,7 +158,7 @@ export const extractSetCookies = (headers?: Headers | null): string[] => {
 
 export const parseSetCookieEntry = (
   rawSetCookie: string,
-): { name: string; value: string | null } | null => {
+): { name: string; value: string | null; path: string } | null => {
   const parts = rawSetCookie.split(';').map((p) => p.trim())
   const pair = parts[0]
   if (!pair) return null
@@ -84,12 +168,28 @@ export const parseSetCookieEntry = (
 
   const name = pair.slice(0, eqIdx).trim()
   const rawValue = pair.slice(eqIdx + 1)
+  let path = '/'
   const isDeleted = parts.slice(1).some((attr) => {
     const lower = attr.toLowerCase()
+    if (lower.startsWith('path=')) {
+      path = attr.slice(5).trim() || '/'
+    }
     return lower === 'max-age=0' || lower.startsWith('expires=thu, 01 jan 1970')
   })
 
-  return { name, value: isDeleted || !rawValue ? null : rawValue }
+  return { name, value: isDeleted || !rawValue ? null : rawValue, path }
+}
+
+const mergeSetCookieList = (existing: string[], incoming: string[]): string[] => {
+  const byKey = new Map<string, string>()
+  const keyFor = (raw: string, fallbackIdx: number) => {
+    const parsed = parseSetCookieEntry(raw)
+    return parsed ? `${parsed.name};${parsed.path}` : `raw:${fallbackIdx}:${raw}`
+  }
+
+  existing.forEach((entry, idx) => byKey.set(keyFor(entry, idx), entry))
+  incoming.forEach((entry, idx) => byKey.set(keyFor(entry, existing.length + idx), entry))
+  return Array.from(byKey.values())
 }
 
 export const applySetCookiesToSsrEvent = (
@@ -106,7 +206,12 @@ export const applySetCookiesToSsrEvent = (
       : existing
         ? [String(existing)]
         : []
-    res.setHeader('set-cookie', [...currentList, ...setCookies])
+    res.setHeader('set-cookie', mergeSetCookieList(currentList, setCookies))
+  }
+
+  // Clear cached middleware access token so subsequent SSR calls read the updated cookie header
+  if (event.context && '_refreshedAccessToken' in event.context) {
+    delete event.context._refreshedAccessToken
   }
 
   const reqHeaders = event.node?.req?.headers
@@ -138,12 +243,13 @@ export const applySetCookiesToSsrEvent = (
 
   reqHeaders.cookie = rebuilt
 
-  // Keep H3's cached Web Headers in sync for subsequent useRequestFetch calls
-  if (event._headers) {
+  // Keep H3's cached Web Headers and portable request headers in sync for subsequent SSR fetches
+  for (const webHeaders of [event._headers, event.web?.request?.headers]) {
+    if (!webHeaders) continue
     if (rebuilt) {
-      event._headers.set('cookie', rebuilt)
+      webHeaders.set('cookie', rebuilt)
     } else {
-      event._headers.delete('cookie')
+      webHeaders.delete('cookie')
     }
   }
 }
@@ -169,11 +275,12 @@ export const extractApiErrorDetails = (err: any): {
 const handleUnauthorizedRedirect = (nuxtApp: ReturnType<typeof useNuxtApp>) => {
   const authState = nuxtApp as unknown as NuxtAuthState
   authState._onSessionExpired?.()
+  broadcastAuthEvent({ type: 'signed-out' })
 
   if (import.meta.client) {
     nuxtApp.runWithContext(() => {
       const route = useRoute()
-      if (!route.path.startsWith('/admin')) {
+      if (route.path.startsWith('/dashboard')) {
         const target = safeRedirect(route.fullPath, '')
         navigateTo(target ? `/admin?redirect=${encodeURIComponent(target)}` : '/admin')
       }
@@ -181,23 +288,50 @@ const handleUnauthorizedRedirect = (nuxtApp: ReturnType<typeof useNuxtApp>) => {
   }
 }
 
-const executeTokenRefresh = async (
+export const executeTokenRefresh = async (
   nuxtApp: ReturnType<typeof useNuxtApp>,
   fetcher: typeof $fetch,
   baseUrl: string,
   ssrEvent?: SsrAwareEvent,
-): Promise<void> => {
+): Promise<number | null> => {
   const authState = nuxtApp as unknown as NuxtAuthState
   if (!authState._authRefreshPromise) {
-    authState._authRefreshPromise = (async () => {
+    const attemptStartedAt = Date.now()
+    authState._authRefreshPromise = withCrossTabAuthLock(async () => {
       try {
-        const res = await fetcher.raw(`${baseUrl}/auth/refresh-access-token`, {
-          method: 'POST',
-          credentials: 'include',
-        })
+        if (import.meta.client) {
+          const recent = readRecentRefreshMeta()
+          const refreshedRecently =
+            recent &&
+            (recent.refreshedAt >= attemptStartedAt - 1500 ||
+              Date.now() - recent.refreshedAt < RECENT_REFRESH_REUSE_WINDOW_MS) &&
+            (!recent.accessExpiresAt || recent.accessExpiresAt > Date.now() + 1000)
+
+          if (refreshedRecently) {
+            authState._onTokenRefreshed?.(recent.accessExpiresAt)
+            return recent.accessExpiresAt
+          }
+        }
+
+        const res = await fetcher.raw<{ data?: { accessExpiresAt?: number | null } }>(
+          `${baseUrl}/auth/refresh-access-token`,
+          {
+            method: 'POST',
+            credentials: 'include',
+          },
+        )
         if (import.meta.server && ssrEvent) {
           applySetCookiesToSsrEvent(ssrEvent, extractSetCookies(res.headers))
         }
+        const accessExpiresAt =
+          typeof res._data?.data?.accessExpiresAt === 'number'
+            ? res._data.data.accessExpiresAt
+            : null
+        if (import.meta.client) {
+          recordClientRefreshMeta(accessExpiresAt)
+        }
+        authState._onTokenRefreshed?.(accessExpiresAt)
+        return accessExpiresAt
       } catch (err: any) {
         if (import.meta.server && ssrEvent && err?.response?.headers) {
           applySetCookiesToSsrEvent(ssrEvent, extractSetCookies(err.response.headers))
@@ -206,21 +340,44 @@ const executeTokenRefresh = async (
       } finally {
         authState._authRefreshPromise = null
       }
-    })()
+    })
   }
-  await authState._authRefreshPromise
+  return await authState._authRefreshPromise
+}
+
+const captureRequestDeps = (nuxtApp: ReturnType<typeof useNuxtApp>) => {
+  let deps!: {
+    baseUrl: string
+    ssrEvent: SsrAwareEvent | undefined
+    fetcher: typeof $fetch
+  }
+  nuxtApp.runWithContext(() => {
+    const config = useRuntimeConfig()
+    deps = {
+      baseUrl: (config.public.apiBase || '/api').replace(/\/+$/, ''),
+      ssrEvent: import.meta.server
+        ? (useRequestEvent() as unknown as SsrAwareEvent | undefined)
+        : undefined,
+      fetcher: (import.meta.server ? useRequestFetch() : $fetch) as typeof $fetch,
+    }
+  })
+  return deps
+}
+
+export const refreshAuthSession = async (
+  nuxtApp: ReturnType<typeof useNuxtApp>,
+): Promise<number | null> => {
+  const { baseUrl, ssrEvent, fetcher } = captureRequestDeps(nuxtApp)
+  return await executeTokenRefresh(nuxtApp, fetcher, baseUrl, ssrEvent)
 }
 
 export const apiFetch = async <TResponse = unknown, TBody = unknown>(
   endpoint: string,
   options: FetchOptions<TBody> = {},
 ): Promise<TResponse> => {
-  // Capture Nuxt composables synchronously before any await
-  const nuxtApp = useNuxtApp()
-  const config = useRuntimeConfig()
-  const ssrEvent = import.meta.server ? (useRequestEvent() as unknown as SsrAwareEvent | undefined) : undefined
-  const fetcher = (import.meta.server ? useRequestFetch() : $fetch) as typeof $fetch
-  const baseUrl = (config.public.apiBase || '/api').replace(/\/+$/, '')
+  // Capture Nuxt composables synchronously before any await (supporting post-await calls with explicit nuxtApp)
+  const nuxtApp = options.nuxtApp ?? useNuxtApp()
+  const { baseUrl, ssrEvent, fetcher } = captureRequestDeps(nuxtApp)
 
   const autoPrivate = shouldAutoSendCredentials(endpoint)
   const {

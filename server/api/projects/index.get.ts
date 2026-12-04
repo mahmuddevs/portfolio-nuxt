@@ -1,6 +1,6 @@
 import { Project } from '../../models/project'
 import { buildQuery } from '../../utils/queryBuilder'
-import { getAuthSession } from '../../utils/session'
+import { requireAdmin } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
   await connectDB()
@@ -13,8 +13,8 @@ export default defineEventHandler(async (event) => {
 
   let canViewDrafts = false
   if (wantsDraftAccess) {
-    const session = await getAuthSession(event)
-    canViewDrafts = Boolean(session)
+    await requireAdmin(event)
+    canViewDrafts = true
   }
 
   // Public site requests never expose draft projects

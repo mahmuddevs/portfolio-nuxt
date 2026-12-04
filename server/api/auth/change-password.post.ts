@@ -57,6 +57,7 @@ export default defineEventHandler(async (event) => {
     message: 'Password changed successfully. All other devices have been signed out.',
     data: {
       sessionId: result.session.sessionId,
+      accessExpiresAt: result.session.accessExpiresAt,
     },
   }
 })

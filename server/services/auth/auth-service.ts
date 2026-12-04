@@ -5,7 +5,7 @@ import { User, type IUser } from '../../models/user'
 import { parseDeviceName } from '../../utils/client-ip'
 import { getServerEnv } from '../../utils/env'
 import { comparePassword, comparePasswordDummy, hashPassword } from '../../utils/hash'
-import { signAccessToken, verifyAccessToken } from '../../utils/jwt'
+import { signAccessTokenWithMeta, verifyAccessToken } from '../../utils/jwt'
 import {
   constantTimeHashEquals,
   createSessionId,
@@ -31,6 +31,7 @@ export type SignInResult =
 export interface StartedSession {
   sessionId: string
   accessToken: string
+  accessExpiresAt: number
   refreshToken: string
   refreshMaxAgeSec: number
 }
@@ -39,6 +40,7 @@ export type RefreshSessionResult =
   | {
       status: 'rotated'
       accessToken: string
+      accessExpiresAt: number
       refreshToken: string
       refreshMaxAgeSec: number
       user: UserDoc
@@ -47,6 +49,7 @@ export type RefreshSessionResult =
   | {
       status: 'grace'
       accessToken: string
+      accessExpiresAt: number
       user: UserDoc
       sessionId: string
     }
@@ -57,6 +60,16 @@ export type RefreshSessionResult =
   | {
       status: 'unavailable'
     }
+
+export type AccessSessionStatus =
+  | {
+      status: 'valid'
+      user: UserDoc
+      sessionId: string
+      accessExpiresAt: number
+    }
+  | { status: 'invalid' }
+  | { status: 'unavailable' }
 
 export interface SessionListItem {
   id: string
@@ -182,7 +195,7 @@ export async function startSession(
     },
   )
 
-  const accessToken = await signAccessToken({
+  const { token: accessToken, expiresAt: accessExpiresAt } = await signAccessTokenWithMeta({
     sub: user._id.toString(),
     ver: tokenVersion,
     sid: sessionId,
@@ -196,9 +209,17 @@ export async function startSession(
   return {
     sessionId,
     accessToken,
+    accessExpiresAt,
     refreshToken,
     refreshMaxAgeSec: remainingSecondsUntil(idleExpiresAt, now),
   }
+}
+
+function rejectRefresh(reason: string, sessionId?: string): RefreshSessionResult {
+  if (reason !== 'malformed') {
+    console.warn(`[auth:refreshSession] Rejected (${reason})${sessionId ? ` sid=${sessionId}` : ''}`)
+  }
+  return { status: 'rejected', reason }
 }
 
 export async function refreshSession(
@@ -207,7 +228,7 @@ export async function refreshSession(
 ): Promise<RefreshSessionResult> {
   const parsed = parseRefreshToken(rawRefreshToken)
   if (!parsed) {
-    return { status: 'rejected', reason: 'malformed' }
+    return rejectRefresh('malformed')
   }
 
   const env = getServerEnv()
@@ -216,25 +237,25 @@ export async function refreshSession(
   try {
     const session = await AuthSession.findById(parsed.sessionId)
     if (!session) {
-      return { status: 'rejected', reason: 'not_found' }
+      return rejectRefresh('not_found', parsed.sessionId)
     }
 
     if (session.revokedAt !== null) {
-      return { status: 'rejected', reason: 'revoked' }
+      return rejectRefresh('revoked', session._id)
     }
 
     if (now >= session.absoluteExpiresAt || now >= session.idleExpiresAt) {
-      return { status: 'rejected', reason: 'expired' }
+      return rejectRefresh('expired', session._id)
     }
 
     const user = (await User.findById(session.userId)) as UserDoc | null
     if (!user || getEffectiveStatus(user) !== 'active' || user.role !== 'admin') {
-      return { status: 'rejected', reason: 'inactive_user' }
+      return rejectRefresh('inactive_user', session._id)
     }
 
     const userTokenVersion = getEffectiveTokenVersion(user)
     if (userTokenVersion !== session.tokenVersion) {
-      return { status: 'rejected', reason: 'token_version_mismatch' }
+      return rejectRefresh('token_version_mismatch', session._id)
     }
 
     const presentedHash = hashRefreshSecret(parsed.secret)
@@ -267,7 +288,7 @@ export async function refreshSession(
       )
 
       if (updated) {
-        const accessToken = await signAccessToken({
+        const { token: accessToken, expiresAt: accessExpiresAt } = await signAccessTokenWithMeta({
           sub: user._id.toString(),
           ver: userTokenVersion,
           sid: updated._id,
@@ -276,6 +297,7 @@ export async function refreshSession(
         return {
           status: 'rotated',
           accessToken,
+          accessExpiresAt,
           refreshToken: next.token,
           refreshMaxAgeSec: remainingSecondsUntil(nextIdle, now),
           user,
@@ -291,7 +313,7 @@ export async function refreshSession(
         now >= reread.absoluteExpiresAt ||
         now >= reread.idleExpiresAt
       ) {
-        return { status: 'rejected', reason: 'revoked_concurrent' }
+        return rejectRefresh('revoked_concurrent', session._id)
       }
 
       const graceMs = env.authRefreshReuseGraceSec * 1000
@@ -300,7 +322,7 @@ export async function refreshSession(
         reread.rotatedAt &&
         now.getTime() - reread.rotatedAt.getTime() <= graceMs
       ) {
-        const accessToken = await signAccessToken({
+        const { token: accessToken, expiresAt: accessExpiresAt } = await signAccessTokenWithMeta({
           sub: user._id.toString(),
           ver: userTokenVersion,
           sid: reread._id,
@@ -308,19 +330,20 @@ export async function refreshSession(
         return {
           status: 'grace',
           accessToken,
+          accessExpiresAt,
           user,
           sessionId: reread._id,
         }
       }
 
-      return { status: 'rejected', reason: 'concurrent_mismatch' }
+      return rejectRefresh('concurrent_mismatch', session._id)
     }
 
     // Previous refresh token -> check grace window vs theft replay
     if (constantTimeHashEquals(presentedHash, session.prevRefreshHash)) {
       const graceMs = env.authRefreshReuseGraceSec * 1000
       if (session.rotatedAt && now.getTime() - session.rotatedAt.getTime() <= graceMs) {
-        const accessToken = await signAccessToken({
+        const { token: accessToken, expiresAt: accessExpiresAt } = await signAccessTokenWithMeta({
           sub: user._id.toString(),
           ver: userTokenVersion,
           sid: session._id,
@@ -328,6 +351,7 @@ export async function refreshSession(
         return {
           status: 'grace',
           accessToken,
+          accessExpiresAt,
           user,
           sessionId: session._id,
         }
@@ -346,24 +370,24 @@ export async function refreshSession(
         userAgent: meta.userAgent,
         detail: `session:${session._id}`,
       })
-      return { status: 'rejected', reason: 'reuse_detected' }
+      return rejectRefresh('reuse_detected', session._id)
     }
 
-    return { status: 'rejected', reason: 'hash_mismatch' }
+    return rejectRefresh('hash_mismatch', session._id)
   } catch (err) {
     console.error('[auth:refreshSession] Error:', err)
     return { status: 'unavailable' }
   }
 }
 
-export async function getSessionUser(
+export async function getSessionStatus(
   accessToken: string | undefined | null,
-): Promise<{ user: UserDoc; sessionId: string } | null> {
-  if (!accessToken) return null
+): Promise<AccessSessionStatus> {
+  if (!accessToken) return { status: 'invalid' }
 
   const verified = await verifyAccessToken(accessToken)
   if (verified.status !== 'valid') {
-    return null
+    return { status: 'invalid' }
   }
 
   const { payload } = verified
@@ -375,22 +399,38 @@ export async function getSessionUser(
       User.findById(payload.sub) as Promise<UserDoc | null>,
     ])
 
-    if (!session || !user) return null
-    if (session.userId.toString() !== payload.sub) return null
-    if (session.revokedAt !== null) return null
-    if (now >= session.absoluteExpiresAt || now >= session.idleExpiresAt) return null
-    if (getEffectiveStatus(user) !== 'active' || user.role !== 'admin') return null
+    if (!session || !user) return { status: 'invalid' }
+    if (session.userId.toString() !== payload.sub) return { status: 'invalid' }
+    if (session.revokedAt !== null) return { status: 'invalid' }
+    if (now >= session.absoluteExpiresAt || now >= session.idleExpiresAt) {
+      return { status: 'invalid' }
+    }
+    if (getEffectiveStatus(user) !== 'active' || user.role !== 'admin') {
+      return { status: 'invalid' }
+    }
 
     const userTokenVersion = getEffectiveTokenVersion(user)
     if (userTokenVersion !== payload.ver || session.tokenVersion !== payload.ver) {
-      return null
+      return { status: 'invalid' }
     }
 
-    return { user, sessionId: session._id }
+    return {
+      status: 'valid',
+      user,
+      sessionId: session._id,
+      accessExpiresAt: payload.expiresAt,
+    }
   } catch (err) {
-    console.error('[auth:getSessionUser] DB check failed (fail closed):', err)
-    return null
+    console.error('[auth:getSessionStatus] DB check failed:', err)
+    return { status: 'unavailable' }
   }
+}
+
+export async function getSessionUser(
+  accessToken: string | undefined | null,
+): Promise<{ user: UserDoc; sessionId: string } | null> {
+  const result = await getSessionStatus(accessToken)
+  return result.status === 'valid' ? { user: result.user, sessionId: result.sessionId } : null
 }
 
 export async function revokeSessionByTokens(

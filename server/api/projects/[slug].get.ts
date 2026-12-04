@@ -1,5 +1,5 @@
 import { Project } from '../../models/project'
-import { getAuthSession } from '../../utils/session'
+import { requireAdmin } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
   await connectDB()
@@ -24,15 +24,14 @@ export default defineEventHandler(async (event) => {
   }
 
   if (project.status === 'draft') {
-    const canViewDraft =
-      query.includeDrafts === 'true' && Boolean(await getAuthSession(event))
-    if (!canViewDraft) {
+    if (query.includeDrafts !== 'true') {
       throw createError({
         statusCode: 404,
         statusMessage: 'Project not found',
         data: { message: 'Project not found' },
       })
     }
+    await requireAdmin(event)
   }
 
   return {

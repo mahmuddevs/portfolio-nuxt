@@ -1,4 +1,4 @@
-import { getSessionUser, refreshSession } from '../../services/auth/auth-service'
+import { getSessionStatus, refreshSession } from '../../services/auth/auth-service'
 import { getClientIp, getUserAgent } from '../../utils/client-ip'
 import {
   clearSessionCookies,
@@ -22,6 +22,7 @@ export default defineEventHandler(async (event) => {
         user: null,
         sessionId: null,
         isGuest: true,
+        accessExpiresAt: null,
       },
     }
   }
@@ -38,8 +39,15 @@ export default defineEventHandler(async (event) => {
   }
 
   if (accessToken) {
-    const active = await getSessionUser(accessToken)
-    if (active) {
+    const active = await getSessionStatus(accessToken)
+    if (active.status === 'unavailable') {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Authentication service temporarily unavailable.',
+        data: { message: 'Authentication service temporarily unavailable.' },
+      })
+    }
+    if (active.status === 'valid') {
       return {
         status: 'success',
         message: 'Authentication verified',
@@ -47,6 +55,7 @@ export default defineEventHandler(async (event) => {
           user: formatSafeUser(active.user),
           sessionId: active.sessionId,
           isGuest: false,
+          accessExpiresAt: active.accessExpiresAt,
         },
       }
     }
@@ -73,6 +82,7 @@ export default defineEventHandler(async (event) => {
           user: formatSafeUser(refreshed.user),
           sessionId: refreshed.sessionId,
           isGuest: false,
+          accessExpiresAt: refreshed.accessExpiresAt,
         },
       }
     }
@@ -96,6 +106,7 @@ export default defineEventHandler(async (event) => {
         user: null,
         sessionId: null,
         isGuest: true,
+        accessExpiresAt: null,
       },
     }
   }
@@ -109,6 +120,7 @@ export default defineEventHandler(async (event) => {
       user: null,
       sessionId: null,
       isGuest: true,
+      accessExpiresAt: null,
     },
   }
 })

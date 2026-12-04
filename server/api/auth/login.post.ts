@@ -84,6 +84,7 @@ export default defineEventHandler(async (event) => {
     data: {
       user: formatSafeUser(result.user),
       sessionId: session.sessionId,
+      accessExpiresAt: session.accessExpiresAt,
       redirectTo: safeRedirect(redirect),
     },
   }

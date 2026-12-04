@@ -1,5 +1,9 @@
 import type { H3Event } from 'h3'
-import { getSessionUser, type UserDoc } from '../services/auth/auth-service'
+import {
+  getSessionStatus,
+  type AccessSessionStatus,
+  type UserDoc,
+} from '../services/auth/auth-service'
 import { getAuthCookieNames } from './cookie-util'
 
 export interface ActiveSession {
@@ -24,34 +28,46 @@ export function formatSafeUser(user: UserDoc) {
   }
 }
 
-export async function getAuthSession(event: H3Event): Promise<ActiveSession | null> {
+export async function getAuthSessionStatus(event: H3Event): Promise<AccessSessionStatus> {
   const { accessCookieName } = getAuthCookieNames()
   const accessToken =
     (event.context._refreshedAccessToken as string | undefined) ||
     getCookie(event, accessCookieName)
 
   if (!accessToken) {
-    return null
+    return { status: 'invalid' }
   }
 
   try {
     await connectDB()
   } catch (err) {
-    console.error('[auth:getSession] DB unavailable (fail closed):', err)
-    return null
+    console.error('[auth:getSessionStatus] DB unavailable:', err)
+    return { status: 'unavailable' }
   }
 
-  return await getSessionUser(accessToken)
+  return await getSessionStatus(accessToken)
+}
+
+export async function getAuthSession(event: H3Event): Promise<ActiveSession | null> {
+  const res = await getAuthSessionStatus(event)
+  return res.status === 'valid' ? { user: res.user, sessionId: res.sessionId } : null
 }
 
 export async function requireAdmin(event: H3Event): Promise<ActiveSession> {
-  const session = await getAuthSession(event)
-  if (!session) {
+  const res = await getAuthSessionStatus(event)
+  if (res.status === 'unavailable') {
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Authentication service temporarily unavailable.',
+      data: { message: 'Authentication service temporarily unavailable.' },
+    })
+  }
+  if (res.status !== 'valid') {
     throw createError({
       statusCode: 401,
       statusMessage: 'Unauthorized. Please sign in again.',
       data: { message: 'Unauthorized. Please sign in again.' },
     })
   }
-  return session
+  return { user: res.user, sessionId: res.sessionId }
 }
