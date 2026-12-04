@@ -29,16 +29,12 @@ export default defineEventHandler(async (event) => {
   try {
     await connectDB()
   } catch {
-    // Fail closed without clearing cookies on DB outage
-    return {
-      status: 'success',
-      message: 'Session check unavailable',
-      data: {
-        user: null,
-        sessionId: null,
-        isGuest: true,
-      },
-    }
+    // Preserve cookies on transient DB outage and surface 503 so clients do not falsely log out
+    throw createError({
+      statusCode: 503,
+      statusMessage: 'Authentication service temporarily unavailable.',
+      data: { message: 'Authentication service temporarily unavailable.' },
+    })
   }
 
   if (accessToken) {
@@ -79,6 +75,14 @@ export default defineEventHandler(async (event) => {
           isGuest: false,
         },
       }
+    }
+
+    if (refreshed.status === 'unavailable') {
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Authentication service temporarily unavailable.',
+        data: { message: 'Authentication service temporarily unavailable.' },
+      })
     }
 
     if (refreshed.status === 'rejected') {

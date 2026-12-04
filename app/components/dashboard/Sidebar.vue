@@ -18,6 +18,7 @@ const emit = defineEmits<{
 }>()
 
 const route = useRoute()
+const siteSettingsStore = useSiteSettingsStore()
 const openGroups = ref<Record<string, boolean>>({})
 
 const effectiveCollapsed = computed(() => props.isCollapsed && !props.isMobileOpen)
@@ -106,7 +107,11 @@ const handleParentClick = (
         class="w-full flex items-center justify-center"
         title="Dashboard"
       >
-        <img src="/favicon.svg" alt="Dashboard" class="h-8 w-auto" />
+        <img
+          :src="siteSettingsStore.settings.faviconUrl || '/favicon.svg'"
+          alt="Dashboard"
+          class="h-8 w-8 object-contain rounded"
+        />
       </NuxtLink>
       <div v-else class="flex items-center gap-3 w-full min-w-0">
         <CommonLogo variant="horizontal" />

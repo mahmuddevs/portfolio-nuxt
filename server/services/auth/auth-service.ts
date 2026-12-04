@@ -661,6 +661,11 @@ export async function updateProfile(
     firstName: string
     lastName: string
     email: string
+    headline?: string
+    bio?: string
+    avatarUrl?: string | null
+    resumeUrl?: string | null
+    resumePreviewUrl?: string | null
     currentPassword?: string
   },
   meta: RequestContextMeta,
@@ -688,15 +693,27 @@ export async function updateProfile(
     }
   }
 
+  const updates: Record<string, any> = {
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
+    email: normalizedEmail,
+    headline: (input.headline ?? '').trim(),
+    bio: (input.bio ?? '').trim(),
+  }
+
+  if (input.avatarUrl !== undefined) {
+    updates.avatarUrl = input.avatarUrl
+  }
+  if (input.resumeUrl !== undefined) {
+    updates.resumeUrl = input.resumeUrl
+  }
+  if (input.resumePreviewUrl !== undefined) {
+    updates.resumePreviewUrl = input.resumePreviewUrl
+  }
+
   const updated = (await User.findByIdAndUpdate(
     user._id,
-    {
-      $set: {
-        firstName: input.firstName.trim(),
-        lastName: input.lastName.trim(),
-        email: normalizedEmail,
-      },
-    },
+    { $set: updates },
     { new: true },
   )) as UserDoc
 

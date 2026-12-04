@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { apiFetch, setIsGuest, setSessionExpiredCallback } from '~/utils/api'
+import { apiFetch, registerSessionExpiredHandler } from '~/utils/api'
 
 export interface User {
   id: string
@@ -10,23 +10,21 @@ export interface User {
   firstName?: string
   lastName?: string
   lastLoginAt?: string | null
+  avatarUrl?: string | null
+  resumeUrl?: string | null
+  resumePreviewUrl?: string | null
+  headline?: string
+  bio?: string
 }
 
 export const useAuthStore = defineStore('auth', () => {
+  const nuxtApp = useNuxtApp()
   const user = ref<User | null>(null)
   const sessionId = ref<string | null>(null)
   const isGuest = ref(false)
   const isAuthenticated = ref(false)
   const loading = ref(true)
   const lastVerifiedAt = ref(0)
-
-  watch(
-    isGuest,
-    (val) => {
-      setIsGuest(val)
-    },
-    { immediate: true },
-  )
 
   function setUser(newUser: User | null, nextSessionId: string | null = null) {
     user.value = newUser
@@ -96,12 +94,11 @@ export const useAuthStore = defineStore('auth', () => {
       return authPromise
     }
 
-    // Avoid redundant duplicate request right after SSR hydration or login
+    // Avoid redundant duplicate checks right after SSR hydration, login, or recent verification
     if (
-      !options.force &&
       !loading.value &&
       lastVerifiedAt.value > 0 &&
-      Date.now() - lastVerifiedAt.value < 1500
+      Date.now() - lastVerifiedAt.value < (options.force ? 2000 : 1500)
     ) {
       return
     }
@@ -122,9 +119,13 @@ export const useAuthStore = defineStore('auth', () => {
 
         setUser(resData.data.user, resData.data.sessionId ?? null)
         lastVerifiedAt.value = Date.now()
-      } catch {
-        setUser(null)
-        lastVerifiedAt.value = 0
+      } catch (err: any) {
+        const status = err?.status
+        // Preserve authenticated UI state on transient 503/network outages; clear on explicit 401/403 or guest load
+        if (status === 401 || status === 403 || !user.value) {
+          setUser(null)
+          lastVerifiedAt.value = 0
+        }
       } finally {
         loading.value = false
         authPromise = null
@@ -134,7 +135,7 @@ export const useAuthStore = defineStore('auth', () => {
     return authPromise
   }
 
-  setSessionExpiredCallback(() => {
+  registerSessionExpiredHandler(nuxtApp, () => {
     setUser(null)
     lastVerifiedAt.value = 0
   })

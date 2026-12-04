@@ -23,6 +23,7 @@ const currentTitle = computed(() => {
   if (pathname.startsWith('/dashboard/contacts')) return 'Contacts'
   if (pathname.startsWith('/dashboard/profile')) return 'Profile'
   if (pathname.startsWith('/dashboard/security')) return 'Security'
+  if (pathname.startsWith('/dashboard/settings')) return 'Settings'
   return 'Dashboard'
 })
 </script>

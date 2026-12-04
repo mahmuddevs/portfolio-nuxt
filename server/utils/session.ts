@@ -16,6 +16,11 @@ export function formatSafeUser(user: UserDoc) {
     role: user.role,
     status: user.status ?? 'active',
     lastLoginAt: user.lastLoginAt ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    resumeUrl: user.resumeUrl ?? null,
+    resumePreviewUrl: user.resumePreviewUrl ?? null,
+    headline: user.headline ?? '',
+    bio: user.bio ?? '',
   }
 }
 

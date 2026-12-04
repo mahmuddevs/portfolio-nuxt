@@ -14,6 +14,14 @@ const theme = useThemeStore()
 const authStore = useAuthStore()
 const isMenuOpen = ref(false)
 
+const { data: resumeData } = useApiQuery<{ resumeUrl: string | null }>({
+  key: 'public-resume',
+  url: '/public/resume',
+})
+
+const resumeUrl = computed(() => resumeData.value?.resumeUrl || '/resume_of_mahmud_rashid.pdf')
+const isLocalResume = computed(() => resumeUrl.value.startsWith('/'))
+
 const menuItems = computed(() => {
   const items = [
     { label: 'Home', path: '/', icon: PhHouse },
@@ -42,8 +50,10 @@ const menuItems = computed(() => {
           </li>
         </ul>
         <a
-          href="/resume_of_mahmud_rashid.pdf"
-          download
+          :href="resumeUrl"
+          :download="isLocalResume ? '' : undefined"
+          :target="isLocalResume ? undefined : '_blank'"
+          :rel="isLocalResume ? undefined : 'noopener noreferrer'"
           class="hidden md:flex items-center gap-2 px-4 py-2 bg-primary text-white hover:bg-primary/90 hover:shadow-md hover:shadow-primary/30 text-sm font-semibold rounded-md transition-all duration-300 ease-in-out border border-primary"
         >
           <span>Resume</span>
@@ -67,5 +77,10 @@ const menuItems = computed(() => {
       </nav>
     </div>
   </header>
-  <MobileMenu :items="menuItems" :is-open="isMenuOpen" @close="isMenuOpen = false" />
+  <MobileMenu
+    :items="menuItems"
+    :is-open="isMenuOpen"
+    :resume-url="resumeUrl"
+    @close="isMenuOpen = false"
+  />
 </template>

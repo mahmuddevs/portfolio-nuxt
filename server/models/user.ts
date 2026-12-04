@@ -12,6 +12,11 @@ export interface IUser {
   status: UserStatus
   tokenVersion: number
   lastLoginAt?: Date | null
+  avatarUrl?: string | null
+  resumeUrl?: string | null
+  resumePreviewUrl?: string | null
+  headline?: string
+  bio?: string
 }
 
 const UserSchema = new Schema<IUser>(
@@ -57,6 +62,28 @@ const UserSchema = new Schema<IUser>(
     lastLoginAt: {
       type: Date,
       default: null,
+    },
+    avatarUrl: {
+      type: String,
+      default: null,
+    },
+    resumeUrl: {
+      type: String,
+      default: null,
+    },
+    resumePreviewUrl: {
+      type: String,
+      default: null,
+    },
+    headline: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    bio: {
+      type: String,
+      default: '',
+      trim: true,
     },
   },
   {

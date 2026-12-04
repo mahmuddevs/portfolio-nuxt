@@ -11,28 +11,26 @@ export interface ColorPickerProps {
   variant?: 'auto' | 'light' | 'dark'
 }
 
-const DEFAULT_PRESETS = [
-  '#000000', // Black
-  '#FFFFFF', // White
-  '#64748B', // Slate
-  '#EF4444', // Red
-  '#F97316', // Orange
-  '#F59E0B', // Amber
-  '#10B981', // Emerald
-  '#06B6D4', // Cyan
-  '#3B82F6', // Blue
-  '#1E3A8A', // Navy
-  '#8B5CF6', // Violet
-  '#EC4899', // Pink
-]
-
 const props = withDefaults(defineProps<ColorPickerProps>(), {
   modelValue: undefined,
   value: '',
   placeholder: 'Select color',
   disabled: false,
   className: '',
-  presets: () => DEFAULT_PRESETS,
+  presets: () => [
+    '#000000', // Black
+    '#FFFFFF', // White
+    '#64748B', // Slate
+    '#EF4444', // Red
+    '#F97316', // Orange
+    '#F59E0B', // Amber
+    '#10B981', // Emerald
+    '#06B6D4', // Cyan
+    '#3B82F6', // Blue
+    '#1E3A8A', // Navy
+    '#8B5CF6', // Violet
+    '#EC4899', // Pink
+  ],
   variant: 'auto',
 })
 

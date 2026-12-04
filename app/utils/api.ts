@@ -14,23 +14,36 @@ export type ApiError = {
   errors?: Record<string, string>
 }
 
-let refreshPromise: Promise<void> | null = null
-let isGuest = false
-let onSessionExpired: (() => void) | null = null
-
-export const setIsGuest = (value: boolean) => {
-  isGuest = value
+type SsrAwareEvent = {
+  node?: {
+    req?: { headers?: Record<string, string | string[] | undefined> }
+    res?: {
+      getHeader?: (name: string) => number | string | string[] | undefined
+      setHeader?: (name: string, value: number | string | readonly string[]) => void
+    }
+  }
+  _headers?: Headers
 }
 
-export const setSessionExpiredCallback = (callback: () => void) => {
-  onSessionExpired = callback
+type NuxtAuthState = {
+  _authRefreshPromise?: Promise<void> | null
+  _onSessionExpired?: (() => void) | null
+}
+
+export const registerSessionExpiredHandler = (
+  nuxtApp: ReturnType<typeof useNuxtApp>,
+  callback: () => void,
+) => {
+  ;(nuxtApp as unknown as NuxtAuthState)._onSessionExpired = callback
 }
 
 const isAuthEndpoint = (endpoint: string): boolean => {
+  const path = endpoint.split('?')[0] || ''
   return (
-    endpoint.includes('/auth/login') ||
-    endpoint.includes('/auth/logout') ||
-    endpoint.includes('/auth/refresh-access-token')
+    path === '/auth' ||
+    path.includes('/auth/login') ||
+    path.includes('/auth/logout') ||
+    path.includes('/auth/refresh-access-token')
   )
 }
 
@@ -49,45 +62,165 @@ const cleanQueryParams = (params?: Record<string, any>): Record<string, any> | u
   return Object.keys(cleaned).length > 0 ? cleaned : undefined
 }
 
-const handleUnauthorizedRedirect = () => {
-  if (onSessionExpired) {
-    onSessionExpired()
+export const extractSetCookies = (headers?: Headers | null): string[] => {
+  if (!headers) return []
+  const withGetSetCookie = headers as Headers & { getSetCookie?: () => string[] }
+  if (typeof withGetSetCookie.getSetCookie === 'function') {
+    return withGetSetCookie.getSetCookie()
   }
-  if (import.meta.client) {
-    const route = useRoute()
-    if (!route.path.startsWith('/admin')) {
-      const target = safeRedirect(route.fullPath, '')
-      navigateTo(target ? `/admin?redirect=${encodeURIComponent(target)}` : '/admin')
+  const single = headers.get('set-cookie')
+  return single ? [single] : []
+}
+
+export const parseSetCookieEntry = (
+  rawSetCookie: string,
+): { name: string; value: string | null } | null => {
+  const parts = rawSetCookie.split(';').map((p) => p.trim())
+  const pair = parts[0]
+  if (!pair) return null
+
+  const eqIdx = pair.indexOf('=')
+  if (eqIdx <= 0) return null
+
+  const name = pair.slice(0, eqIdx).trim()
+  const rawValue = pair.slice(eqIdx + 1)
+  const isDeleted = parts.slice(1).some((attr) => {
+    const lower = attr.toLowerCase()
+    return lower === 'max-age=0' || lower.startsWith('expires=thu, 01 jan 1970')
+  })
+
+  return { name, value: isDeleted || !rawValue ? null : rawValue }
+}
+
+export const applySetCookiesToSsrEvent = (
+  event: SsrAwareEvent | undefined,
+  setCookies: string[],
+) => {
+  if (!event || setCookies.length === 0) return
+
+  const res = event.node?.res
+  if (res?.getHeader && res?.setHeader) {
+    const existing = res.getHeader('set-cookie')
+    const currentList = Array.isArray(existing)
+      ? existing.map(String)
+      : existing
+        ? [String(existing)]
+        : []
+    res.setHeader('set-cookie', [...currentList, ...setCookies])
+  }
+
+  const reqHeaders = event.node?.req?.headers
+  if (!reqHeaders) return
+
+  const existingRaw = typeof reqHeaders.cookie === 'string' ? reqHeaders.cookie : ''
+  const cookieMap = new Map<string, string>()
+  for (const part of existingRaw.split(';')) {
+    const trimmed = part.trim()
+    if (!trimmed) continue
+    const eqIdx = trimmed.indexOf('=')
+    if (eqIdx <= 0) continue
+    cookieMap.set(trimmed.slice(0, eqIdx).trim(), trimmed.slice(eqIdx + 1))
+  }
+
+  for (const raw of setCookies) {
+    const parsed = parseSetCookieEntry(raw)
+    if (!parsed) continue
+    if (parsed.value === null) {
+      cookieMap.delete(parsed.name)
+    } else {
+      cookieMap.set(parsed.name, parsed.value)
+    }
+  }
+
+  const rebuilt = Array.from(cookieMap.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ')
+
+  reqHeaders.cookie = rebuilt
+
+  // Keep H3's cached Web Headers in sync for subsequent useRequestFetch calls
+  if (event._headers) {
+    if (rebuilt) {
+      event._headers.set('cookie', rebuilt)
+    } else {
+      event._headers.delete('cookie')
     }
   }
 }
 
-const executeTokenRefresh = async (baseUrl: string): Promise<void> => {
-  if (!refreshPromise) {
-    const fetcher = (import.meta.server ? useRequestFetch() : $fetch) as typeof $fetch
-    refreshPromise = (async () => {
+export const extractApiErrorDetails = (err: any): {
+  status?: number
+  fieldErrors?: Record<string, string>
+  message: string
+} => {
+  const status: number | undefined = err?.statusCode ?? err?.response?.status ?? err?.status
+  const fieldErrors: Record<string, string> | undefined =
+    err?.data?.data?.errors ?? err?.data?.errors
+  const message: string =
+    err?.data?.data?.message ||
+    err?.data?.message ||
+    err?.statusMessage ||
+    err?.message ||
+    'Something went wrong'
+
+  return { status, fieldErrors, message }
+}
+
+const handleUnauthorizedRedirect = (nuxtApp: ReturnType<typeof useNuxtApp>) => {
+  const authState = nuxtApp as unknown as NuxtAuthState
+  authState._onSessionExpired?.()
+
+  if (import.meta.client) {
+    nuxtApp.runWithContext(() => {
+      const route = useRoute()
+      if (!route.path.startsWith('/admin')) {
+        const target = safeRedirect(route.fullPath, '')
+        navigateTo(target ? `/admin?redirect=${encodeURIComponent(target)}` : '/admin')
+      }
+    })
+  }
+}
+
+const executeTokenRefresh = async (
+  nuxtApp: ReturnType<typeof useNuxtApp>,
+  fetcher: typeof $fetch,
+  baseUrl: string,
+  ssrEvent?: SsrAwareEvent,
+): Promise<void> => {
+  const authState = nuxtApp as unknown as NuxtAuthState
+  if (!authState._authRefreshPromise) {
+    authState._authRefreshPromise = (async () => {
       try {
-        await fetcher(`${baseUrl}/auth/refresh-access-token`, {
+        const res = await fetcher.raw(`${baseUrl}/auth/refresh-access-token`, {
           method: 'POST',
           credentials: 'include',
         })
+        if (import.meta.server && ssrEvent) {
+          applySetCookiesToSsrEvent(ssrEvent, extractSetCookies(res.headers))
+        }
+      } catch (err: any) {
+        if (import.meta.server && ssrEvent && err?.response?.headers) {
+          applySetCookiesToSsrEvent(ssrEvent, extractSetCookies(err.response.headers))
+        }
+        throw err
       } finally {
-        refreshPromise = null
+        authState._authRefreshPromise = null
       }
     })()
   }
-  await refreshPromise
+  await authState._authRefreshPromise
 }
 
 export const apiFetch = async <TResponse = unknown, TBody = unknown>(
   endpoint: string,
   options: FetchOptions<TBody> = {},
 ): Promise<TResponse> => {
+  // Capture Nuxt composables synchronously before any await
+  const nuxtApp = useNuxtApp()
   const config = useRuntimeConfig()
-  const baseUrl = (config.public.apiBase || '/api').replace(/\/+$/, '')
-
-  // useRequestFetch forwards SSR cookies and Set-Cookie headers cleanly across Nitro
+  const ssrEvent = import.meta.server ? (useRequestEvent() as unknown as SsrAwareEvent | undefined) : undefined
   const fetcher = (import.meta.server ? useRequestFetch() : $fetch) as typeof $fetch
+  const baseUrl = (config.public.apiBase || '/api').replace(/\/+$/, '')
 
   const autoPrivate = shouldAutoSendCredentials(endpoint)
   const {
@@ -106,43 +239,67 @@ export const apiFetch = async <TResponse = unknown, TBody = unknown>(
     body: body as any,
   }
 
-  try {
+  const performFetch = async (): Promise<TResponse> => {
+    if (import.meta.server) {
+      const res = await fetcher.raw<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
+      if (ssrEvent) {
+        applySetCookiesToSsrEvent(ssrEvent, extractSetCookies(res.headers))
+      }
+      return res._data as TResponse
+    }
     return await fetcher<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
+  }
+
+  try {
+    return await performFetch()
   } catch (err: any) {
-    const status: number | undefined = err?.statusCode ?? err?.response?.status ?? err?.status
-    const fieldErrors: Record<string, string> | undefined =
-      err?.data?.data?.errors ?? err?.data?.errors
-    const message: string =
-      err?.data?.data?.message ||
-      err?.data?.message ||
-      err?.statusMessage ||
-      err?.message ||
-      'Something went wrong'
+    if (import.meta.server && ssrEvent && err?.response?.headers) {
+      applySetCookiesToSsrEvent(ssrEvent, extractSetCookies(err.response.headers))
+    }
+
+    const { status, fieldErrors, message } = extractApiErrorDetails(err)
 
     if (status === 403) {
-      handleUnauthorizedRedirect()
+      handleUnauthorizedRedirect(nuxtApp)
       throw { message: 'Unauthorized access', status } as ApiError
     }
 
     if (status === 401) {
       if (isAuthEndpoint(endpoint)) {
         if (!endpoint.includes('/auth/login')) {
-          handleUnauthorizedRedirect()
+          handleUnauthorizedRedirect(nuxtApp)
         }
         throw { message: message || 'Unauthorized access', status, errors: fieldErrors } as ApiError
       }
 
-      if (isGuest) {
-        handleUnauthorizedRedirect()
-        throw { message: 'No active session. Please login.', status: 401 } as ApiError
+      // 1. Refresh tokens once under the per-app single-flight lock
+      try {
+        await executeTokenRefresh(nuxtApp, fetcher, baseUrl, ssrEvent)
+      } catch (refreshErr: any) {
+        const refreshDetails = extractApiErrorDetails(refreshErr)
+        if (refreshDetails.status === 401 || refreshDetails.status === 403) {
+          handleUnauthorizedRedirect(nuxtApp)
+          throw { message: 'Session expired. Please login again.', status: 401 } as ApiError
+        }
+        throw {
+          message: refreshDetails.message || 'Authentication service temporarily unavailable.',
+          status: refreshDetails.status ?? 503,
+        } as ApiError
       }
 
+      // 2. Retry the original request without blaming session expiry for 400/404/500 errors
       try {
-        await executeTokenRefresh(baseUrl)
-        return await fetcher<TResponse>(`${baseUrl}${endpoint}`, requestOpts)
-      } catch {
-        handleUnauthorizedRedirect()
-        throw { message: 'Session expired. Please login again.', status: 401 } as ApiError
+        return await performFetch()
+      } catch (retryErr: any) {
+        const retryDetails = extractApiErrorDetails(retryErr)
+        if (retryDetails.status === 401 || retryDetails.status === 403) {
+          handleUnauthorizedRedirect(nuxtApp)
+        }
+        throw {
+          message: retryDetails.message,
+          status: retryDetails.status,
+          errors: retryDetails.fieldErrors,
+        } as ApiError
       }
     }
 

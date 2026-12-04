@@ -59,10 +59,14 @@ export const updateProfileSchema = z.object({
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters long.').max(64),
   lastName: z.string().trim().min(2, 'Last name must be at least 2 characters long.').max(64),
   email: z.string().trim().toLowerCase().email('Please provide a valid email address.'),
+  headline: z.string().trim().max(120, 'Headline must be at most 120 characters.').optional().default(''),
+  bio: z.string().trim().max(600, 'Bio must be at most 600 characters.').optional().default(''),
   currentPassword: z
     .string()
     .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters long.`)
     .optional(),
+  removeAvatar: z.boolean().optional(),
+  removeResume: z.boolean().optional(),
 })
 
 export const sessionIdSchema = z.string().uuid('Invalid session ID.')

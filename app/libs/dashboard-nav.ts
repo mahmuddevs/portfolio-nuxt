@@ -7,6 +7,7 @@ import {
   PhUserCircle,
   PhShieldCheck,
   PhEnvelopeSimple,
+  PhGearSix,
 } from '@phosphor-icons/vue'
 import type { Component } from 'vue'
 
@@ -74,6 +75,11 @@ export const DASHBOARD_NAV_SECTIONS: NavSection[] = [
         name: 'Security',
         href: '/dashboard/security',
         icon: PhShieldCheck,
+      },
+      {
+        name: 'Settings',
+        href: '/dashboard/settings',
+        icon: PhGearSix,
       },
     ],
   },

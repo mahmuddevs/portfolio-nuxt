@@ -111,4 +111,14 @@ export function rewriteRequestCookies(
     .join('; ')
 
   event.node.req.headers.cookie = rebuilt
+
+  // Keep H3's cached Web Headers in sync so useRequestFetch() sees updated cookies on SSR
+  const mutableEvent = event as H3Event & { _headers?: Headers }
+  if (mutableEvent._headers) {
+    if (rebuilt) {
+      mutableEvent._headers.set('cookie', rebuilt)
+    } else {
+      mutableEvent._headers.delete('cookie')
+    }
+  }
 }

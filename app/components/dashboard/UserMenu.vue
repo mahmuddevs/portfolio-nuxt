@@ -1,19 +1,25 @@
 <script lang="ts" setup>
 import {
   PhSignOut,
-  PhHouse,
   PhSquaresFour,
-  PhFolderOpen,
   PhUserCircle,
   PhShieldCheck,
-  PhEnvelopeSimple,
 } from '@phosphor-icons/vue'
 
 const authStore = useAuthStore()
 const route = useRoute()
 
 const isOpen = ref(false)
+const avatarLoadError = ref(false)
 const menuRef = ref<HTMLElement | null>(null)
+
+const avatarUrl = computed(() => authStore.user?.avatarUrl || null)
+
+watch(avatarUrl, () => {
+  avatarLoadError.value = false
+})
+
+const showAvatar = computed(() => Boolean(avatarUrl.value && !avatarLoadError.value))
 
 watch(
   () => route.path,
@@ -77,7 +83,14 @@ const handleLogout = async () => {
       aria-label="User menu"
       @click="isOpen = !isOpen"
     >
-      {{ userInitials }}
+      <img
+        v-if="showAvatar"
+        :src="avatarUrl!"
+        :alt="fullName"
+        class="h-full w-full object-cover"
+        @error="avatarLoadError = true"
+      />
+      <span v-else>{{ userInitials }}</span>
     </button>
 
     <!-- Dropdown Menu -->
@@ -95,9 +108,16 @@ const handleLogout = async () => {
       >
         <div class="px-4 py-2.5 border-b border-border/10 dark:border-white/10 flex items-center gap-3">
           <div
-            class="size-8 rounded-full bg-primary text-white flex items-center justify-center font-bold text-xs shrink-0 select-none"
+            class="size-8 rounded-full bg-primary text-white flex items-center justify-center font-bold text-xs shrink-0 select-none overflow-hidden"
           >
-            {{ userInitials }}
+            <img
+              v-if="showAvatar"
+              :src="avatarUrl!"
+              :alt="fullName"
+              class="h-full w-full object-cover"
+              @error="avatarLoadError = true"
+            />
+            <span v-else>{{ userInitials }}</span>
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold text-foreground truncate">
@@ -120,24 +140,6 @@ const handleLogout = async () => {
           </NuxtLink>
 
           <NuxtLink
-            to="/dashboard/projects"
-            class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
-            @click="isOpen = false"
-          >
-            <PhFolderOpen :size="15" class="text-foreground/50" />
-            <span>Manage Projects</span>
-          </NuxtLink>
-
-          <NuxtLink
-            to="/dashboard/contacts"
-            class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
-            @click="isOpen = false"
-          >
-            <PhEnvelopeSimple :size="15" class="text-foreground/50" />
-            <span>Contacts</span>
-          </NuxtLink>
-
-          <NuxtLink
             to="/dashboard/profile"
             class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
             @click="isOpen = false"
@@ -153,15 +155,6 @@ const handleLogout = async () => {
           >
             <PhShieldCheck :size="15" class="text-foreground/50" />
             <span>Security &amp; Sessions</span>
-          </NuxtLink>
-
-          <NuxtLink
-            to="/"
-            class="flex items-center gap-2.5 px-4 py-2 text-xs text-foreground/85 hover:bg-secondary/70 dark:hover:bg-white/5 hover:text-foreground transition-colors"
-            @click="isOpen = false"
-          >
-            <PhHouse :size="15" class="text-foreground/50" />
-            <span>Go to Website</span>
           </NuxtLink>
         </div>
 

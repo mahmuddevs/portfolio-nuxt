@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { PhUploadSimple, PhX, PhPlus, PhSpinner } from '@phosphor-icons/vue'
+import { PhX, PhPlus, PhSpinner } from '@phosphor-icons/vue'
 import { apiFetch } from '~/utils/api'
 
 definePageMeta({
@@ -36,50 +36,6 @@ const removeFeature = (index: number) => {
 }
 
 const imageFiles = ref<File[]>([])
-const imagePreviews = ref<string[]>([])
-const isDragging = ref(false)
-
-const handleFileChange = (e: Event) => {
-  const target = e.target as HTMLInputElement
-  if (target.files) {
-    addFiles(Array.from(target.files))
-  }
-}
-
-const addFiles = (files: File[]) => {
-  const imageFilesOnly = files.filter((file) => file.type.startsWith('image/'))
-  for (const file of imageFilesOnly) {
-    imageFiles.value.push(file)
-    imagePreviews.value.push(URL.createObjectURL(file))
-  }
-}
-
-const removeFile = (index: number) => {
-  imageFiles.value.splice(index, 1)
-  URL.revokeObjectURL(imagePreviews.value[index] || '')
-  imagePreviews.value.splice(index, 1)
-}
-
-const handleDragOver = (e: DragEvent) => {
-  e.preventDefault()
-  isDragging.value = true
-}
-
-const handleDragLeave = () => {
-  isDragging.value = false
-}
-
-const handleDrop = (e: DragEvent) => {
-  e.preventDefault()
-  isDragging.value = false
-  if (e.dataTransfer?.files) {
-    addFiles(Array.from(e.dataTransfer.files))
-  }
-}
-
-onUnmounted(() => {
-  imagePreviews.value.forEach((url) => URL.revokeObjectURL(url))
-})
 
 const loading = ref(false)
 const errorMessage = ref('')
@@ -306,48 +262,14 @@ const handleSubmit = async () => {
         >
           <h5>Project Media *</h5>
 
-          <!-- Dropzone -->
-          <label
-            class="flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-6 transition-all text-center select-none cursor-pointer"
-            :class="[
-              isDragging
-                ? 'border-primary bg-primary/5'
-                : 'border-border/20 dark:border-white/10 hover:border-primary/50',
-            ]"
-            @dragover="handleDragOver"
-            @dragleave="handleDragLeave"
-            @drop="handleDrop"
-          >
-            <PhUploadSimple :size="32" class="text-foreground/40 mb-3" />
-            <p class="text-sm font-medium">Drag & drop project images</p>
-            <p class="text-xs text-foreground/40 mt-1 mb-4">PNG, JPG, or WEBP up to 5MB</p>
-
-            <span
-              class="px-4 py-2 bg-primary hover:bg-primary/95 text-white text-xs font-semibold rounded-lg shadow-sm shadow-primary/20 hover:shadow-md transition-all"
-            >
-              Browse Files
-            </span>
-            <input type="file" multiple accept="image/*" class="hidden" @change="handleFileChange" />
-          </label>
-
-          <!-- Upload List Previews -->
-          <div v-if="imagePreviews.length > 0" class="grid grid-cols-2 gap-3 pt-2">
-            <div
-              v-for="(url, index) in imagePreviews"
-              :key="url"
-              class="relative aspect-video rounded-lg overflow-hidden border border-border/20 group"
-            >
-              <img :src="url" alt="Preview" class="w-full h-full object-cover" />
-              <!-- Remove Image overlay -->
-              <button
-                type="button"
-                class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity text-white hover:text-red-400 p-2 cursor-pointer"
-                @click="removeFile(index)"
-              >
-                <PhX :size="20" />
-              </button>
-            </div>
-          </div>
+          <CommonImageUpload
+            id="project-add-images"
+            v-model:files="imageFiles"
+            :max-files="10"
+            :max-size-mb="10"
+            :disabled="loading"
+            columns-class="grid-cols-1 sm:grid-cols-2"
+          />
         </div>
 
         <!-- Project Metadata -->
