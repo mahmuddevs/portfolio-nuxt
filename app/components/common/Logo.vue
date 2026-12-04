@@ -33,16 +33,17 @@ const iconLogoUrl = computed(() => siteSettingsStore.settings.faviconUrl || '/fa
       </span>
     </span>
   </NuxtLink>
-  <NuxtLink v-else to="/">
+  <NuxtLink v-else to="/" class="inline-flex items-center shrink-0 min-h-14 md:min-h-[73px]">
     <img
       v-if="customLogoUrl"
       class="h-9 md:h-11 w-auto max-w-40 object-contain"
+      height="44"
       :src="customLogoUrl"
       alt="Logo"
     />
     <template v-else>
-      <img class="w-16 md:w-20 dark:hidden" :src="lightLogo" alt="Logo" />
-      <img class="w-16 md:w-20 hidden dark:block" :src="darkLogo" alt="Logo" />
+      <img class="w-16 md:w-20 h-auto dark:hidden" width="772" height="708" :src="lightLogo" alt="Logo" />
+      <img class="w-16 md:w-20 h-auto hidden dark:block" width="772" height="708" :src="darkLogo" alt="Logo" />
     </template>
   </NuxtLink>
 </template>

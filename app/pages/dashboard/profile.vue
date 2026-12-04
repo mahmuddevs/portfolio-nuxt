@@ -32,8 +32,6 @@ const headline = ref(authStore.user?.headline || '')
 const bio = ref(authStore.user?.bio || '')
 const profilePassword = ref('')
 const isSavingProfile = ref(false)
-const profileError = ref('')
-const profileSuccess = ref('')
 const profileFieldErrors = ref<Record<string, string>>({})
 
 // Avatar upload state
@@ -178,8 +176,6 @@ const handleRemoveResume = () => {
 }
 
 const handleProfileSubmit = async () => {
-  profileError.value = ''
-  profileSuccess.value = ''
   profileFieldErrors.value = {}
   resumeError.value = ''
 
@@ -225,15 +221,13 @@ const handleProfileSubmit = async () => {
     selectedResumePreview.value = null
     removeExistingResume.value = false
     profilePassword.value = ''
-    profileSuccess.value = res.message || 'Profile updated successfully.'
-    toast.success(profileSuccess.value)
+    toast.success(res.message || 'Profile updated successfully.')
   } catch (err: any) {
     if (err?.errors) {
       profileFieldErrors.value = err.errors
       if (err.errors.resume) resumeError.value = err.errors.resume
     }
-    profileError.value = err?.message || 'Failed to update profile.'
-    toast.error(profileError.value)
+    toast.error(err?.message || 'Failed to update profile.')
   } finally {
     isSavingProfile.value = false
   }
@@ -346,25 +340,6 @@ const handleChangePassword = async () => {
         <div class="flex items-center gap-2.5 border-b border-border/10 dark:border-white/10 pb-3.5">
           <PhUserCircle :size="20" class="text-primary" />
           <h6>Account Information</h6>
-        </div>
-
-        <div
-          v-if="profileError"
-          class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs flex items-center justify-between gap-2"
-        >
-          <span>{{ profileError }}</span>
-          <button type="button" @click="profileError = ''">
-            <PhX :size="14" />
-          </button>
-        </div>
-        <div
-          v-if="profileSuccess"
-          class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs flex items-center justify-between gap-2"
-        >
-          <span>{{ profileSuccess }}</span>
-          <button type="button" @click="profileSuccess = ''">
-            <PhX :size="14" />
-          </button>
         </div>
 
         <!-- Profile Avatar Picker -->

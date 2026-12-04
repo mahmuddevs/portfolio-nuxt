@@ -54,10 +54,10 @@ export function buildThemeOverrideCss(settings: Pick<SiteSettingsData, 'primaryC
 
   const chunks: string[] = []
   if (rootVars.length > 0) {
-    chunks.push(`:root { ${rootVars.join(' ')} }`)
+    chunks.push(`:root:root { ${rootVars.join(' ')} }`)
   }
   if (darkVars.length > 0) {
-    chunks.push(`.dark { ${darkVars.join(' ')} }`)
+    chunks.push(`:root.dark.dark { ${darkVars.join(' ')} }`)
   }
 
   return chunks.join(' ')

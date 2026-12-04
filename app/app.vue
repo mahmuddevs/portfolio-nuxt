@@ -20,6 +20,7 @@ useHead(() => {
           {
             key: 'brand-theme-vars',
             innerHTML: themeCss.value,
+            tagPriority: 'low',
           },
         ]
       : [],
@@ -41,6 +42,7 @@ useHead(() => {
   <Toaster
     :theme="themeStore.activeTheme"
     position="top-right"
+    :duration="4000"
     rich-colors
     close-button
   />

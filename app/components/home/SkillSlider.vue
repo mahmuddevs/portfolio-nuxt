@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import { Swiper, SwiperSlide } from 'swiper/vue'
 import skills from '~/utils/skills'
-
-import 'swiper/css'
-
-// Duplicate skills for seamless marquee effect
-const duplicatedSkills = [...skills, ...skills]
 </script>
 
 <template>
@@ -19,46 +13,49 @@ const duplicatedSkills = [...skills, ...skills]
       </CommonSectionHeading>
     </div>
     <!-- skill slider -->
-    <div class="cont relative">
-      <div class="absolute left-0 top-0 bottom-0 w-20 bg-linear-to-r from-background to-transparent z-10" />
-      <div class="absolute right-0 top-0 bottom-0 w-20 bg-linear-to-l from-background to-transparent z-10" />
-      <Swiper :slides-per-view="'auto'" :space-between="32" :loop="false" class="skill-swiper marquee">
-        <SwiperSlide v-for="(skill, index) in duplicatedSkills" :key="`${skill.name}-${index}`" class="skill-slide">
-          <div class="flex flex-col items-center gap-3">
-            <img :src="skill.icon" :alt="skill.name" class="h-16 w-16 object-contain" />
-            <span class="text-center text-sm font-medium capitalize">
+    <div class="cont relative overflow-hidden">
+      <div class="absolute left-0 top-0 bottom-0 w-20 bg-linear-to-r from-background to-transparent z-10 pointer-events-none" />
+      <div class="absolute right-0 top-0 bottom-0 w-20 bg-linear-to-l from-background to-transparent z-10 pointer-events-none" />
+      <div class="skill-marquee flex w-max items-center">
+        <div
+          v-for="copy in 2"
+          :key="copy"
+          :aria-hidden="copy === 2"
+          class="flex items-center gap-8 pr-8 shrink-0"
+        >
+          <div
+            v-for="skill in skills"
+            :key="`${copy}-${skill.name}`"
+            class="flex flex-col items-center gap-3 shrink-0"
+          >
+            <img :src="skill.icon" :alt="skill.name" width="64" height="64" class="h-16 w-16 object-contain" />
+            <span class="text-center text-sm font-medium capitalize whitespace-nowrap">
               {{ skill.name }}
             </span>
           </div>
-        </SwiperSlide>
-      </Swiper>
+        </div>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.skill-swiper {
-  overflow: hidden;
+.skill-marquee {
+  animation: skill-marquee 25s linear infinite;
+  will-change: transform;
 }
 
-.skill-swiper.marquee :deep(.swiper-wrapper) {
-  animation: marquee 25s linear infinite;
+.skill-marquee:hover {
+  animation-play-state: paused;
 }
 
-@keyframes marquee {
+@keyframes skill-marquee {
   0% {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
   }
 
   100% {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
-}
-
-.skill-slide {
-  width: auto;
-  display: flex;
-  justify-content: center;
-  align-items: center;
 }
 </style>

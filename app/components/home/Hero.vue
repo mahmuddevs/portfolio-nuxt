@@ -8,14 +8,16 @@ const VueTypewriterEffect = defineAsyncComponent(() => import('vue-typewriter-ef
   <section class="cont sec-margin grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
     <!-- Left Column: Copy & Links -->
     <div class="space-y-4">
-      <div class="text-lg md:text-xl flex items-center gap-2 text-primary font-semibold">
+      <div class="text-lg md:text-xl leading-7 md:leading-8 min-h-7 md:min-h-8 flex items-center gap-2 text-primary font-semibold">
         <CommonLine />
-        <ClientOnly>
-          <VueTypewriterEffect :strings="['Hello, I\'m Mahmud', 'I\'m a Web Developer']" />
-          <template #fallback>
-            <span>Hello, I'm Mahmud</span>
-          </template>
-        </ClientOnly>
+        <span class="inline-flex items-center min-h-7 md:min-h-8">
+          <ClientOnly>
+            <VueTypewriterEffect :strings="['Hello, I\'m Mahmud', 'I\'m a Web Developer']" />
+            <template #fallback>
+              <span>Hello, I'm Mahmud</span>
+            </template>
+          </ClientOnly>
+        </span>
       </div>
       <h1 class="capitalize">
         Build amazing

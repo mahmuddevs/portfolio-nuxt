@@ -5,7 +5,6 @@ import {
   PhPencil,
   PhTrash,
   PhSpinner,
-  PhX,
   PhFolderOpen,
   PhLink,
   PhGithubLogo,
@@ -103,8 +102,6 @@ const handleToggleFeatured = async (project: Project) => {
   }
 };
 
-const successMessage = ref("");
-const errorMessage = ref("");
 const isDeleting = ref(false);
 
 const showPreviewModal = ref(false);
@@ -135,8 +132,6 @@ const closeDelete = () => {
 
 const confirmDelete = async () => {
   if (!selectedProjectForDelete.value) return;
-  errorMessage.value = "";
-  successMessage.value = "";
   isDeleting.value = true;
 
   try {
@@ -144,8 +139,7 @@ const confirmDelete = async () => {
       method: "DELETE",
       private: true,
     });
-    successMessage.value = "Project deleted successfully.";
-    toast.success(successMessage.value);
+    toast.success("Project deleted successfully.");
     showDeleteModal.value = false;
     selectedProjectForDelete.value = null;
 
@@ -155,8 +149,7 @@ const confirmDelete = async () => {
       await refetch();
     }
   } catch (err: any) {
-    errorMessage.value = err?.message || "Failed to delete project.";
-    toast.error(errorMessage.value);
+    toast.error(err?.message || "Failed to delete project.");
     showDeleteModal.value = false;
     selectedProjectForDelete.value = null;
   } finally {
@@ -212,36 +205,6 @@ const handlePageChange = (page: number) => {
         class-name="w-full sm:w-44"
       />
     </div>
-
-    <!-- Alert Notifications -->
-    <transition name="fade">
-      <div
-        v-if="errorMessage"
-        class="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-sm flex items-center justify-between"
-      >
-        <span>{{ errorMessage }}</span>
-        <button
-          class="text-red-500 hover:opacity-85 transition-opacity"
-          @click="errorMessage = ''"
-        >
-          <PhX :size="16" />
-        </button>
-      </div>
-    </transition>
-    <transition name="fade">
-      <div
-        v-if="successMessage"
-        class="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-sm flex items-center justify-between"
-      >
-        <span>{{ successMessage }}</span>
-        <button
-          class="text-emerald-500 hover:opacity-85 transition-opacity"
-          @click="successMessage = ''"
-        >
-          <PhX :size="16" />
-        </button>
-      </div>
-    </transition>
 
     <!-- Main Table Card Container -->
     <div
@@ -770,15 +733,3 @@ const handlePageChange = (page: number) => {
     </CommonModal>
   </div>
 </template>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

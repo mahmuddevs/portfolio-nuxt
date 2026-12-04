@@ -5,7 +5,6 @@ import {
   PhSpinner,
   PhTrash,
   PhWarning,
-  PhX,
 } from '@phosphor-icons/vue'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '~/utils/api'
@@ -32,8 +31,7 @@ const authStore = useAuthStore()
 const sessions = ref<SessionItem[]>([])
 const isLoading = ref(true)
 const isActing = ref(false)
-const errorMessage = ref('')
-const successMessage = ref('')
+const loadError = ref('')
 
 type PendingAction =
   | { type: 'one'; session: SessionItem }
@@ -44,7 +42,7 @@ const pendingAction = ref<PendingAction | null>(null)
 
 const loadSessions = async () => {
   isLoading.value = true
-  errorMessage.value = ''
+  loadError.value = ''
   try {
     const res = await apiFetch<{ data: { sessions: SessionItem[] } }>('/auth/sessions', {
       method: 'GET',
@@ -52,7 +50,8 @@ const loadSessions = async () => {
     })
     sessions.value = res.data.sessions || []
   } catch (err: any) {
-    errorMessage.value = err?.message || 'Failed to load active sessions.'
+    loadError.value = err?.message || 'Failed to load active sessions.'
+    toast.error(loadError.value)
   } finally {
     isLoading.value = false
   }
@@ -95,8 +94,6 @@ const confirmDescription = computed(() => {
 const executeConfirmedAction = async () => {
   if (!pendingAction.value) return
   const action = pendingAction.value
-  errorMessage.value = ''
-  successMessage.value = ''
   isActing.value = true
 
   try {
@@ -106,8 +103,7 @@ const executeConfirmedAction = async () => {
         private: true,
       })
       pendingAction.value = null
-      successMessage.value = 'Device signed out successfully.'
-      toast.success(successMessage.value)
+      toast.success('Device signed out successfully.')
       await loadSessions()
     } else if (action.type === 'others') {
       await apiFetch('/auth/sessions/revoke-others', {
@@ -115,15 +111,13 @@ const executeConfirmedAction = async () => {
         private: true,
       })
       pendingAction.value = null
-      successMessage.value = 'All other devices have been signed out.'
-      toast.success(successMessage.value)
+      toast.success('All other devices have been signed out.')
       await loadSessions()
     } else {
       const res = await authStore.logoutAll()
       pendingAction.value = null
       if (!res.success) {
-        errorMessage.value = res.error || 'Failed to sign out from all devices.'
-        toast.error(errorMessage.value)
+        toast.error(res.error || 'Failed to sign out from all devices.')
         return
       }
       toast.success('Signed out from all devices.')
@@ -131,8 +125,7 @@ const executeConfirmedAction = async () => {
     }
   } catch (err: any) {
     pendingAction.value = null
-    errorMessage.value = err?.message || 'Action failed. Please try again.'
-    toast.error(errorMessage.value)
+    toast.error(err?.message || 'Action failed. Please try again.')
   } finally {
     isActing.value = false
   }
@@ -173,31 +166,15 @@ const executeConfirmedAction = async () => {
     </div>
 
     <div
-      v-if="errorMessage"
-      class="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-sm flex items-center justify-between"
-    >
-      <span>{{ errorMessage }}</span>
-      <button type="button" @click="errorMessage = ''">
-        <PhX :size="16" />
-      </button>
-    </div>
-
-    <div
-      v-if="successMessage"
-      class="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-sm flex items-center justify-between"
-    >
-      <span>{{ successMessage }}</span>
-      <button type="button" @click="successMessage = ''">
-        <PhX :size="16" />
-      </button>
-    </div>
-
-    <div
       class="p-6 rounded-xl bg-background/50 border border-border/10 dark:border-white/5 backdrop-blur-md shadow-lg space-y-4"
     >
       <div v-if="isLoading" class="flex items-center justify-center py-12 gap-2 text-sm text-foreground/60">
         <PhSpinner class="animate-spin text-primary" :size="18" />
         <span>Loading active sessions...</span>
+      </div>
+
+      <div v-else-if="loadError" class="py-10 text-center text-sm text-red-500">
+        {{ loadError }}
       </div>
 
       <div v-else-if="sessions.length === 0" class="py-10 text-center text-sm text-foreground/50">
