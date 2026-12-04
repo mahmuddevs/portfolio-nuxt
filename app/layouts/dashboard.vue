@@ -47,7 +47,7 @@ const handleCloseMobile = () => {
 
 <template>
   <div
-    class="bg-secondary/25 dark:bg-background text-foreground flex flex-col font-sans antialiased"
+    class="dashboard-layout bg-secondary/25 dark:bg-background text-foreground flex flex-col font-sans antialiased"
   >
     <!-- Mobile Drawer Backdrop -->
     <div

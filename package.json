@@ -16,6 +16,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
+    "echarts": "^6.1.0",
     "fslightbox-vue": "^3.1.1",
     "jose": "^6.2.19",
     "mongoose": "^9.13.2",

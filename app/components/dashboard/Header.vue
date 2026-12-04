@@ -53,7 +53,7 @@ const currentTitle = computed(() => {
         <PhList :size="20" />
       </button>
 
-      <h1 class="text-base! font-semibold! text-foreground tracking-tight leading-none!">
+      <h1 class="text-base font-semibold text-foreground tracking-tight leading-none">
         {{ currentTitle }}
       </h1>
     </div>
