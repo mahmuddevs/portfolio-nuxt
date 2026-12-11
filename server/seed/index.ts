@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import { getServerEnv } from '../utils/env'
 import { seedAdmin } from './admin'
 import { seedProjects } from './projects'
+import { seedSkills } from './skills'
 
 async function runMasterSeed() {
   const { dbUri } = getServerEnv()
@@ -19,10 +20,12 @@ async function runMasterSeed() {
 
     const adminResult = await seedAdmin()
     const projectsResult = await seedProjects()
+    const skillsResult = await seedSkills()
 
     console.log('--- Seed Summary ---')
     console.log(`Users    -> created: ${adminResult.created}, updated: ${adminResult.updated}`)
     console.log(`Projects -> created: ${projectsResult.created}, updated: ${projectsResult.updated}`)
+    console.log(`Skills   -> created: ${skillsResult.created}, updated: ${skillsResult.updated}`)
     console.log('Master seeding completed successfully.')
   } finally {
     await mongoose.disconnect()

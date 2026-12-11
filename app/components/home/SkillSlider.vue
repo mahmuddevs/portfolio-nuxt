@@ -1,5 +1,35 @@
 <script setup lang="ts">
-import skills from '~/utils/skills'
+import { PhSpinner } from '@phosphor-icons/vue'
+import type { SkillsResponse } from '~/types/skills'
+import staticSkills from '~/utils/skills'
+
+const { data, isLoading, error } = useApiQuery<SkillsResponse>({
+  key: 'home-skills',
+  url: '/skills',
+  queryParams: {
+    limit: 100,
+    sort: 'createdAt',
+  },
+})
+
+const skills = computed(() => {
+  const dbSkills = data.value?.skills
+  if (Array.isArray(dbSkills) && dbSkills.length > 0) {
+    return dbSkills.map((item) => ({
+      id: item._id,
+      name: item.name,
+      icon: item.logoUrl,
+    }))
+  }
+  if (error.value) {
+    return staticSkills.map((item) => ({
+      id: item.name,
+      name: item.name,
+      icon: item.icon,
+    }))
+  }
+  return []
+})
 </script>
 
 <template>
@@ -12,8 +42,15 @@ import skills from '~/utils/skills'
         </template>
       </CommonSectionHeading>
     </div>
-    <!-- skill slider -->
-    <div class="cont relative overflow-hidden">
+
+    <!-- Loading State -->
+    <div v-if="isLoading" class="cont flex items-center justify-center gap-3 py-8 text-foreground/60">
+      <PhSpinner class="animate-spin text-primary" :size="24" />
+      <span class="text-sm font-medium">Loading skills...</span>
+    </div>
+
+    <!-- Skill Slider -->
+    <div v-else-if="skills.length > 0" class="cont relative overflow-hidden">
       <div class="absolute left-0 top-0 bottom-0 w-20 bg-linear-to-r from-background to-transparent z-10 pointer-events-none" />
       <div class="absolute right-0 top-0 bottom-0 w-20 bg-linear-to-l from-background to-transparent z-10 pointer-events-none" />
       <div class="skill-marquee flex w-max items-center">
@@ -25,11 +62,18 @@ import skills from '~/utils/skills'
         >
           <div
             v-for="skill in skills"
-            :key="`${copy}-${skill.name}`"
+            :key="`${copy}-${skill.id}`"
             class="flex flex-col items-center gap-3 shrink-0"
           >
-            <img :src="skill.icon" :alt="skill.name" width="64" height="64" class="h-16 w-16 object-contain" />
-            <span class="text-center text-sm font-medium capitalize whitespace-nowrap">
+            <img
+              :src="skill.icon"
+              :alt="skill.name"
+              width="64"
+              height="64"
+              class="h-16 w-16 object-contain"
+              loading="lazy"
+            />
+            <span class="text-center text-sm font-medium whitespace-nowrap">
               {{ skill.name }}
             </span>
           </div>
