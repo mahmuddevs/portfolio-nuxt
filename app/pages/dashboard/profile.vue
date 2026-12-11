@@ -13,6 +13,7 @@ import {
 } from '@phosphor-icons/vue'
 import { toast } from 'vue-sonner'
 import { apiFetch } from '~/utils/api'
+import { uploadFileToCloudinary } from '~/utils/cloudinary-upload'
 import { renderPdfFirstPage } from '~/utils/pdf-preview'
 import type { User } from '~/stores/auth'
 
@@ -181,35 +182,51 @@ const handleProfileSubmit = async () => {
 
   isSavingProfile.value = true
   try {
-    const formData = new FormData()
-    formData.append('firstName', firstName.value)
-    formData.append('lastName', lastName.value)
-    formData.append('email', email.value)
-    formData.append('headline', headline.value)
-    formData.append('bio', bio.value)
+    const payload: Record<string, any> = {
+      firstName: firstName.value,
+      lastName: lastName.value,
+      email: email.value,
+      headline: headline.value,
+      bio: bio.value,
+    }
 
     if (isEmailChanged.value) {
-      formData.append('currentPassword', profilePassword.value)
+      payload.currentPassword = profilePassword.value
     }
+
     if (selectedAvatarFile.value) {
-      formData.append('avatar', selectedAvatarFile.value)
+      payload.avatarUrl = await uploadFileToCloudinary(selectedAvatarFile.value, {
+        folder: 'avatars',
+        resourceType: 'image',
+      })
     } else if (removeExistingAvatar.value) {
-      formData.append('removeAvatar', 'true')
+      payload.removeAvatar = true
     }
 
     if (selectedResumeFile.value) {
-      formData.append('resume', selectedResumeFile.value)
-      if (selectedResumePreview.value) {
-        formData.append('resumePreview', selectedResumePreview.value)
-      }
+      const [uploadedResumeUrl, uploadedPreviewUrl] = await Promise.all([
+        uploadFileToCloudinary(selectedResumeFile.value, {
+          folder: 'resumes',
+          resourceType: 'raw',
+          publicId: `resume-${Date.now()}.pdf`,
+        }),
+        selectedResumePreview.value
+          ? uploadFileToCloudinary(selectedResumePreview.value, {
+              folder: 'resumes/previews',
+              resourceType: 'image',
+            })
+          : Promise.resolve(null),
+      ])
+      payload.resumeUrl = uploadedResumeUrl
+      payload.resumePreviewUrl = uploadedPreviewUrl
     } else if (removeExistingResume.value) {
-      formData.append('removeResume', 'true')
+      payload.removeResume = true
     }
 
     const res = await apiFetch<{ message: string; data: { user: User } }>('/auth/profile', {
       method: 'PATCH',
       private: true,
-      body: formData,
+      body: payload,
     })
 
     authStore.setUser(res.data.user, authStore.sessionId)

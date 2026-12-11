@@ -2,6 +2,7 @@ import { updateProfileSchema } from '../../schemas/auth.schema'
 import { updateProfile } from '../../services/auth/auth-service'
 import { getClientIp, getUserAgent } from '../../utils/client-ip'
 import { uploadBufferToCloudinary } from '../../utils/cloudinary'
+import { getServerEnv } from '../../utils/env'
 import {
   checkLoginRateLimit,
   clearLoginFailures,
@@ -149,6 +150,43 @@ export default defineEventHandler(async (event) => {
   let nextAvatarUrl: string | null | undefined = data.removeAvatar ? null : undefined
   let nextResumeUrl: string | null | undefined = data.removeResume ? null : undefined
   let nextResumePreviewUrl: string | null | undefined = data.removeResume ? null : undefined
+
+  const { cloudinaryCloudName } = getServerEnv()
+  const isTrustedCloudinaryUrl = (url: string) =>
+    Boolean(cloudinaryCloudName) && url.startsWith(`https://res.cloudinary.com/${cloudinaryCloudName}/`)
+
+  if (!data.removeAvatar && data.avatarUrl !== undefined) {
+    if (data.avatarUrl !== null && !isTrustedCloudinaryUrl(data.avatarUrl)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Invalid profile photo URL.',
+        data: { message: 'Invalid profile photo URL.', errors: { avatar: 'Invalid profile photo URL.' } },
+      })
+    }
+    nextAvatarUrl = data.avatarUrl
+  }
+
+  if (!data.removeResume && data.resumeUrl !== undefined) {
+    if (data.resumeUrl !== null && !isTrustedCloudinaryUrl(data.resumeUrl)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Invalid resume URL.',
+        data: { message: 'Invalid resume URL.', errors: { resume: 'Invalid resume URL.' } },
+      })
+    }
+    nextResumeUrl = data.resumeUrl
+  }
+
+  if (!data.removeResume && data.resumePreviewUrl !== undefined) {
+    if (data.resumePreviewUrl !== null && !isTrustedCloudinaryUrl(data.resumePreviewUrl)) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Invalid resume preview URL.',
+        data: { message: 'Invalid resume preview URL.', errors: { resume: 'Invalid resume preview URL.' } },
+      })
+    }
+    nextResumePreviewUrl = data.resumePreviewUrl
+  }
 
   if (avatarFile) {
     nextAvatarUrl = await uploadBufferToCloudinary(avatarFile.data, 'avatars', {

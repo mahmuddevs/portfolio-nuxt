@@ -32,7 +32,13 @@ export async function connectDB(): Promise<typeof mongoose> {
   }
 
   if (!cache.promise) {
-    cache.promise = mongoose.connect(dbUri).catch((err) => {
+    cache.promise = mongoose
+      .connect(dbUri, {
+        maxPoolSize: 10,
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 20000,
+      })
+      .catch((err) => {
       cache.promise = null
       throw createError({
         statusCode: 503,

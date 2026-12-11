@@ -14,6 +14,7 @@ import {
 import { toast } from 'vue-sonner'
 import type { Project, ProjectStatus } from '~/types/projects'
 import { apiFetch } from '~/utils/api'
+import { uploadFileToCloudinary } from '~/utils/cloudinary-upload'
 
 const props = withDefaults(
   defineProps<{
@@ -309,34 +310,41 @@ const submitProject = async (targetStatus: ProjectStatus) => {
 
   submittingMode.value = targetStatus
   try {
-    const formData = new FormData()
-    formData.append('title', title.value.trim())
-    formData.append('description', description.value.trim())
-    formData.append('role', role.value.trim())
-    formData.append('timeline', timeline.value.trim())
-    formData.append('liveUrl', liveUrl.value.trim())
-    formData.append('githubFrontendUrl', githubFrontendUrl.value.trim())
-    formData.append('githubBackendUrl', githubBackendUrl.value.trim())
-    formData.append('featured', String(featured.value))
-    formData.append('status', targetStatus)
-    formData.append('overview', overview.value)
-    formData.append('challenges', challenges.value)
-    formData.append('solution', solution.value)
-    formData.append('tags', JSON.stringify(tags.value))
-    formData.append('features', JSON.stringify(features.value))
+    const uploadedImageUrls =
+      imageFiles.value.length > 0
+        ? await Promise.all(
+            imageFiles.value.map((file) =>
+              uploadFileToCloudinary(file, {
+                folder: 'projects',
+                resourceType: 'image',
+              }),
+            ),
+          )
+        : []
 
-    if (props.mode === 'edit') {
-      formData.append('images', JSON.stringify(existingImages.value))
-    }
-    for (const file of imageFiles.value) {
-      formData.append('images', file)
+    const payload = {
+      title: title.value.trim(),
+      description: description.value.trim(),
+      role: role.value.trim(),
+      timeline: timeline.value.trim(),
+      liveUrl: liveUrl.value.trim(),
+      githubFrontendUrl: githubFrontendUrl.value.trim(),
+      githubBackendUrl: githubBackendUrl.value.trim(),
+      featured: featured.value,
+      status: targetStatus,
+      overview: overview.value,
+      challenges: challenges.value,
+      solution: solution.value,
+      tags: tags.value,
+      features: features.value,
+      images: [...existingImages.value, ...uploadedImageUrls],
     }
 
     if (props.mode === 'edit' && props.initialProject) {
       await apiFetch(`/projects/${props.initialProject.slug}`, {
         method: 'PATCH',
         private: true,
-        body: formData,
+        body: payload,
       })
       toast.success(
         targetStatus === 'draft' ? 'Project saved as draft.' : 'Project updated & published.',
@@ -345,7 +353,7 @@ const submitProject = async (targetStatus: ProjectStatus) => {
       await apiFetch('/projects/add', {
         method: 'POST',
         private: true,
-        body: formData,
+        body: payload,
       })
       toast.success(
         targetStatus === 'draft' ? 'Project saved as draft.' : 'Project published successfully.',

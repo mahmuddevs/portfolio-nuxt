@@ -67,6 +67,9 @@ export const updateProfileSchema = z.object({
     .optional(),
   removeAvatar: z.boolean().optional(),
   removeResume: z.boolean().optional(),
+  avatarUrl: z.string().trim().url().nullable().optional(),
+  resumeUrl: z.string().trim().url().nullable().optional(),
+  resumePreviewUrl: z.string().trim().url().nullable().optional(),
 })
 
 export const sessionIdSchema = z.string().uuid('Invalid session ID.')

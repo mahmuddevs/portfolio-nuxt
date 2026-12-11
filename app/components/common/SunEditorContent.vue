@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Config } from 'isomorphic-dompurify'
-import { sanitizeRichHtml } from '~/utils/sanitize-html'
+import { ensureClientDomPurify, sanitizeRichHtml } from '~/utils/sanitize-html'
 
 const props = withDefaults(
   defineProps<{
@@ -23,13 +23,20 @@ const props = withDefaults(
   },
 )
 
-const sanitizedHtml = computed(() =>
-  sanitizeRichHtml(props.content, {
+const domPurifyReady = ref(false)
+
+onMounted(async () => {
+  domPurifyReady.value = await ensureClientDomPurify()
+})
+
+const sanitizedHtml = computed(() => {
+  void domPurifyReady.value
+  return sanitizeRichHtml(props.content, {
     allowTables: props.allowTables,
     allowMedia: props.allowMedia,
     config: props.config,
-  }),
-)
+  })
+})
 
 const hasVisibleContent = computed(() => Boolean(sanitizedHtml.value.trim()))
 </script>

@@ -2,6 +2,9 @@ import type { H3Event } from 'h3'
 import { getServerEnv } from './env'
 
 export function getClientIp(event: H3Event): string {
+  const nfIp = getHeader(event, 'x-nf-client-connection-ip')?.trim()
+  if (nfIp) return nfIp
+
   const { trustedProxyHops } = getServerEnv()
   const xff = getHeader(event, 'x-forwarded-for')
 
